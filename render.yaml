@@ -4,7 +4,6 @@ services:
     name: radio-porche
     runtime: node
     plan: free
-    region: frankfurt # el más cercano a España
     buildCommand: echo listo
     startCommand: node proxy/server.mjs
     healthCheckPath: /robots.txt
