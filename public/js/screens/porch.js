@@ -844,6 +844,7 @@ function buildBooth(view, porch, ctx) {
         </div>`)}</div>
       <div class="muted tiny">Cada tira es una línea de la emisión: el medidor enseña lo que suena y el deslizador sube o baja su volumen. Lo que oyes en tus cascos de tu propia voz sigue a tu tira.</div>
       <div class="toggle-row"><div class="grow"><b>Los invitados pueden lanzar efectos</b><div class="muted tiny">Efectos y cortinillas de serie, desde su móvil. La música la pones solo tú.</div></div><span class="switch"><input type="checkbox" data-act="guestfx" ${localStorage.getItem('rp_guestfx') !== '0' ? 'checked' : ''}><span></span></span></div>
+      <div class="toggle-row"><div class="grow"><b>Micros en la misma sala</b><div class="muted tiny">Como en las radios: queda abierto el micro de quien habla y los demás bajan solos, para que tu voz no se cuele por el móvil de al lado (eco, voces dobles o tu voz sin filtro).</div></div><span class="switch"><input type="checkbox" data-act="automix" ${ctl.automix() ? 'checked' : ''}><span></span></span></div>
       <div class="toggle-row"><div class="grow"><b>Protege las voces</b><div class="muted tiny">Cuando alguien habla, la música y los sonidos largos (falcas, cortinillas) bajan solos para que se os entienda, y vuelven al callar. Si mueves una tira, manda tu mano unos segundos.</div></div><span class="switch"><input type="checkbox" data-act="ducking" ${ctl.ducking() ? 'checked' : ''}><span></span></span></div>
       <div data-el="sharecard"></div>
       <p class="muted tiny">Hasta unos 15–20 oyentes y 8 micros a la vez. Con wifi va casi siempre; con datos móviles alguna conexión puede fallar.</p>
@@ -1075,6 +1076,7 @@ function buildBooth(view, porch, ctx) {
     if (e.target.matches('[data-act=michere]')) { live.setMicHere(e.target.checked).catch(() => toast('No se ha podido abrir el micro', 'bad')); setTimeout(() => voicesPanel.paint?.(), 300); }
     if (e.target.matches('[data-act=listenhere]')) { live.setListenHere(e.target.checked); view.querySelectorAll('[data-act=monitor]').forEach((x) => (x.checked = !!live.voice?.monitorOn)); }
     if (e.target.matches('[data-act=ducking]')) ctl.setDucking(e.target.checked);
+    if (e.target.matches('[data-act=automix]')) ctl.setAutomix(e.target.checked);
     if (e.target.matches('[data-act=guestfx]')) { localStorage.setItem('rp_guestfx', e.target.checked ? '1' : '0'); if (remote) live.ctl('guestfx', { on: e.target.checked }); }
     if (e.target.matches('[data-act=monitor]')) live.voice?.setMonitor(e.target.checked);
   });

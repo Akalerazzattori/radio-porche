@@ -93,6 +93,8 @@ export function makeCtl() {
       else if (id.startsWith('v:')) m.setVoiceGain(id.slice(2), v);
     },
     ducking() { return R() ? !!S().ducking : !!live.mixer?.ducking; },
+    automix() { return R() ? S().automix !== false : live.mixer?.automix !== false; },
+    setAutomix(on) { R() ? live.ctl('automix', { on }) : live.mixer?.setAutomix(on); },
     setDucking(on) { R() ? live.ctl('ducking', { on }) : live.mixer && (live.mixer.ducking = on); },
     solo() { return R() ? !!S().solo : !!live.mixer?.soloMusic; },
     setSolo(on) { R() ? live.ctl('solo', { on }) : live.setSolo(on); },

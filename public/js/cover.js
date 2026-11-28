@@ -37,40 +37,43 @@ export async function composeCover({ photo, scene = 1, title = '', date = Date.n
   } catch {
     x.fillStyle = '#f47a1f'; x.fillRect(0, 0, S, S);
   } finally { if (photo) URL.revokeObjectURL(src); }
-  // degradado para que el título se lea
-  const g = x.createLinearGradient(0, S * 0.4, 0, S);
+  // Diseño: foto limpia arriba, franja oscura abajo con «Programa · Ep. N» en etiqueta amarilla
+  // y el título en dos líneas como mucho. La fecha, discreta arriba a la izquierda.
+  const g = x.createLinearGradient(0, S * 0.45, 0, S);
   g.addColorStop(0, 'rgba(18,13,12,0)');
-  g.addColorStop(1, 'rgba(18,13,12,0.88)');
+  g.addColorStop(0.55, 'rgba(18,13,12,0.78)');
+  g.addColorStop(1, 'rgba(18,13,12,0.95)');
   x.fillStyle = g; x.fillRect(0, 0, S, S);
+  const M = 64; // margen
   // fecha
   const chip = (label ? label + ' · ' : '') + fmtDate(date).toUpperCase();
-  x.font = 'bold 40px "Space Mono", monospace';
-  const cw = x.measureText(chip).width + 44;
-  x.fillStyle = '#120d0c'; x.fillRect(48, 48, cw, 70);
-  x.fillStyle = '#ffc72c'; x.fillText(chip, 70, 97);
-  // título
+  x.font = 'bold 30px "Space Mono", monospace';
+  const cw = x.measureText(chip).width + 36;
+  x.fillStyle = 'rgba(18,13,12,0.72)'; roundRect(x, M, M, cw, 52, 26); x.fill();
+  x.fillStyle = '#fbeee0'; x.textBaseline = 'middle'; x.fillText(chip, M + 18, M + 27);
+  // título: hasta 2 líneas, tamaño que quepa
   const t = (title || 'Radio Porche').toUpperCase();
-  let size = 150;
-  let lines;
-  do { x.font = `${size}px Anton, Impact, sans-serif`; lines = wrap(x, t, S - 120); size -= 8; } while ((lines.length > 3 || lines.some((l) => x.measureText(l).width > S - 110)) && size > 60);
-  size += 8;
-  const lh = size * 1.0;
-  let y = S - 70 - (lines.length - 1) * lh;
+  let size = 112, lines;
+  do { x.font = `${size}px Anton, Impact, sans-serif`; lines = wrap(x, t, S - M * 2); size -= 4; } while ((lines.length > 2 || lines.some((l) => x.measureText(l).width > S - M * 2)) && size > 52);
+  size += 4;
+  if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; }
+  const lh = size * 1.02;
   x.textBaseline = 'alphabetic';
-  // Programa · Episodio N, justo encima del título (lo que se mantiene en todos los episodios)
+  let y = S - M - (lines.length - 1) * lh;
+  // «Programa · Ep. N» en etiqueta amarilla, encima del título
   if (kicker) {
-    let ks = 44; x.font = `bold ${ks}px "Space Mono", monospace`;
+    let ks = 34; x.font = `bold ${ks}px "Space Mono", monospace`;
     const k = kicker.toUpperCase();
-    while (x.measureText(k).width > S - 120 && ks > 26) { ks -= 2; x.font = `bold ${ks}px "Space Mono", monospace`; }
-    const ky = y - size * 0.95 - 18;
-    x.fillStyle = '#120d0c'; x.fillText(k, 63, ky + 4);
-    x.fillStyle = '#ffc72c'; x.fillText(k, 60, ky);
+    while (x.measureText(k).width > S - M * 2 - 40 && ks > 22) { ks -= 2; x.font = `bold ${ks}px "Space Mono", monospace`; }
+    const kw = x.measureText(k).width + 36, kh = ks + 26, ky = y - size - kh + 6;
+    x.fillStyle = '#ffc72c'; roundRect(x, M, ky, kw, kh, 10); x.fill();
+    x.fillStyle = '#120d0c'; x.textBaseline = 'middle'; x.fillText(k, M + 18, ky + kh / 2 + 2);
+    x.textBaseline = 'alphabetic';
   }
-  for (const l of lines) {
-    x.fillStyle = '#120d0c'; x.fillText(l, 66, y + 7);
-    x.fillStyle = '#fbeee0'; x.fillText(l, 60, y);
-    y += lh;
-  }
+  x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 18; x.shadowOffsetY = 4;
+  x.fillStyle = '#fbeee0';
+  for (const l of lines) { x.font = `${size}px Anton, Impact, sans-serif`; x.fillText(l, M, y); y += lh; }
+  x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
   return compress(c);
 }
 
@@ -113,4 +116,9 @@ export async function shrinkPhoto(file, max = 900) {
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return compress(c);
   } finally { URL.revokeObjectURL(url); }
+}
+
+function roundRect(x, l, t, w, h, r) {
+  x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r);
+  x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath();
 }

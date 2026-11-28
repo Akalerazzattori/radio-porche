@@ -425,7 +425,7 @@ export async function render(view, [id], { go }) {
             if (!progPhoto.has(p.id)) { try { progPhoto.set(p.id, await (await fetch(programCover(p))).blob()); } catch { progPhoto.set(p.id, null); } }
             photo = progPhoto.get(p.id);
           }
-          return composeCover({ photo, scene: p && !rec.photo ? p.scene || rec.scene || 1 : rec.scene || 1, title: rec.title, date: rec.created, kicker: p ? `${p.name} · Episodio ${(p.lastEpisode || 0) + 1}` : '' });
+          return composeCover({ photo, scene: p && !rec.photo ? p.scene || rec.scene || 1 : rec.scene || 1, title: rec.title, date: rec.created, kicker: p ? `${p.name} · Ep. ${(p.episodes || 0) + 1}` : '' });
         };
         const refresh = async () => { try { prev.src = URL.createObjectURL(await coverFor()); } catch {} };
         refresh();

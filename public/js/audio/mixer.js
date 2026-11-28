@@ -55,6 +55,10 @@ export class Mixer {
     }
 
     this.ducking = true;
+    // Automezcla (como en las radios): abre el micro de quien habla y baja los demás, que solo recogen
+    // su voz de lejos. Evita ecos y voces dobles cuando hay varios móviles en la misma habitación.
+    this.automix = localStorage.getItem('rp_automix') !== '0';
+    this.autoLoop = setInterval(() => this.automixTick(), 25);
     this.manualUntil = 0;
     this.soloMusic = false;
     this.feedbackSince = 0;
@@ -80,13 +84,15 @@ export class Mixer {
       src = c.createMediaStreamSource(stream);
     }
     const gain = c.createGain();
+    const auto = c.createGain(); // automezcla: baja este micro cuando habla otro (misma sala)
     const mute = c.createGain();
     const analyser = c.createAnalyser(); analyser.fftSize = 512;
-    src.connect(gain); gain.connect(mute); mute.connect(analyser);
+    const pre = c.createAnalyser(); pre.fftSize = 512; // nivel antes de la automezcla
+    src.connect(gain); gain.connect(auto); gain.connect(pre); auto.connect(mute); mute.connect(analyser);
     mute.connect(this.listenerSum);
     if (!local) mute.connect(this.monitor); // la propia voz solo con "Oírme" (en Voice)
     for (const [cid, m] of this.casa) if (cid !== id) mute.connect(m.sum);
-    const v = { id, src, gain, mute, analyser, data: new Float32Array(512), local, el, name, userMuted: false };
+    const v = { id, src, gain, auto, pre, mute, analyser, data: new Float32Array(512), local, el, name, userMuted: false, ap: 0 };
     this.voices.set(id, v);
     if (this.soloMusic) mute.gain.value = 0;
     return v;
@@ -94,7 +100,7 @@ export class Mixer {
   removeVoice(id) {
     const v = this.voices.get(id);
     if (!v) return;
-    try { v.gain.disconnect(); v.mute.disconnect(); if (!v.local) v.src.disconnect(); } catch {}
+    try { v.gain.disconnect(); v.auto.disconnect(); v.mute.disconnect(); if (!v.local) v.src.disconnect(); } catch {}
     if (v.el) { v.el.srcObject = null; }
     this.voices.delete(id);
   }
@@ -268,8 +274,36 @@ export class Mixer {
     } else if (this.feedbackSince && this.feedbackSince < performance.now()) this.feedbackSince = 0;
   }
 
+  setAutomix(on) {
+    this.automix = !!on;
+    try { localStorage.setItem('rp_automix', on ? '1' : '0'); } catch {}
+    if (!on) for (const v of this.voices.values()) v.auto.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05);
+  }
+  automixTick() {
+    if (!this.automix) return;
+    const t = this.ctx.currentTime;
+    const open = [...this.voices.values()].filter((v) => !v.userMuted && v.mute.gain.value > 0.01);
+    if (open.length < 2) { for (const v of this.voices.values()) if (v.auto.gain.value < 0.99) v.auto.gain.setTargetAtTime(1, t, 0.05); return; }
+    const buf = this._amBuf || (this._amBuf = new Float32Array(512));
+    let sum = 0;
+    for (const v of open) {
+      v.pre.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const a = Math.sqrt(s / buf.length);
+      v.ap = a > v.ap ? a : v.ap * 0.9 + a * 0.1; // sube al momento, baja en ~¼ s
+      sum += v.ap;
+    }
+    // Reparto de ganancia (Dugan): cada micro recibe su parte del total. Quien habla ≈ 1; los que solo
+    // recogen de lejos se quedan muy abajo. Si nadie habla, se reparten a partes iguales.
+    for (const v of open) {
+      const g = sum > 1e-4 ? Math.max(0.05, v.ap / sum) : 1 / open.length;
+      const cur = v.auto.gain.value;
+      if (Math.abs(cur - g) > 0.01) v.auto.gain.setTargetAtTime(g, t, g > cur ? 0.004 : 0.06);
+    }
+  }
+
   destroy() {
-    clearInterval(this.loop);
+    clearInterval(this.loop); clearInterval(this.autoLoop);
     this.stopMusic(0.1);
     for (const h of this.fxPlaying) h.stop();
     this.stopTab();

@@ -289,7 +289,7 @@ export async function render(view, _p, { go }) {
         const setPrev = (blob) => { a.el.querySelector('[data-el=cprev]').src = URL.createObjectURL(blob); };
         a.el.querySelector('[data-el=cfile]').onchange = async (ev) => {
           const f = ev.target.files[0]; if (!f) return;
-          try { const photo = await shrinkPhoto(f, 1400); const blob = await composeCover({ photo, scene: p.scene || 1, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Episodio ${p.episode}` : ''}` : '' }); newCover = { blob }; setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); }
+          try { const photo = await shrinkPhoto(f, 1400); const blob = await composeCover({ photo, scene: p.scene || 1, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : '' }); newCover = { blob }; setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); }
         };
         a.el.addEventListener('click', async (e) => {
           if (e.target.closest('[data-pc]')) {
@@ -297,7 +297,7 @@ export async function render(view, _p, { go }) {
             if (!pr) return toast('Elige primero el programa (abajo)', 'bad');
             let photo = null;
             if (pr.hasCover) { try { photo = await (await fetch(programCover(pr))).blob(); } catch {} }
-            const blob = await composeCover({ photo, scene: pr.scene || 1, title: titleOf(), date: p.created, kicker: `${pr.name}${p.episode ? ` · Episodio ${p.episode}` : ''}` });
+            const blob = await composeCover({ photo, scene: pr.scene || 1, title: titleOf(), date: p.created, kicker: `${pr.name}${p.episode ? ` · Ep. ${p.episode}` : ''}` });
             newCover = { blob, scene: photo ? 0 : pr.scene || 1 }; if (!photo) newCover.scene = pr.scene || 1; else delete newCover.scene;
             setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on'));
             return;
@@ -306,7 +306,7 @@ export async function render(view, _p, { go }) {
           if (sc) {
             const n = Number(sc.dataset.sc);
             a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x === sc));
-            const blob = await composeCover({ scene: n, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Episodio ${p.episode}` : ''}` : '' });
+            const blob = await composeCover({ scene: n, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : '' });
             newCover = { blob, scene: n }; setPrev(blob); return;
           }
           const pg = e.target.closest('[data-prog]');
