@@ -1,6 +1,6 @@
 // Service worker mínimo: permite instalar la PWA y abrir la app sin conexión.
 // Nunca guarda en caché la API ni el audio en directo.
-const V = 'rp-v38';
+const V = 'rp-v39';
 const SHELL = ['/', '/css/app.css', '/js/boot-guard.js', '/js/app.js', '/img/logo-v3.webp', '/img/icon2-192.png', '/fonts/anton-latin-400-normal.woff2', '/fonts/archivo-latin-400-normal.woff2', '/fonts/archivo-latin-700-normal.woff2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
@@ -9,7 +9,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/')) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api/') || u.pathname === '/reparar') return;
   if (e.request.mode === 'navigate') {
     // Si la red no contesta en 6 s (pasa en la app instalada del iPhone), abrimos con la copia guardada
     e.respondWith(new Promise((res) => {

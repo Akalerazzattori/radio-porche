@@ -241,6 +241,14 @@ export default {
       }
     }
 
+    // ---------- /reparar: un enlace que deja el aparato limpio si la app se queda atascada al abrir.
+    // El navegador borra la app guardada, el service worker y los datos de esta web en ese aparato
+    // (la sesión se recupera entrando con Google o con el código de otro aparato).
+    if (path === '/reparar') {
+      const page = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Radio Porche · Reparar</title><link rel="stylesheet" href="/css/app.css"></head><body><main class="screen"><h1 class="h1">Listo</h1><p>Hemos limpiado Radio Porche en este aparato.</p><p class="muted">Ábrela otra vez y entra con Google desde Perfil para recuperar tu porche.</p><p><a class="btn yellow big" href="/">Abrir Radio Porche</a></p></main></body></html>`;
+      return withHeaders(new Response(page, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'Clear-Site-Data': '"cache", "storage", "executionContexts"' } }));
+    }
+
     // ---------- estáticos (con caché para recursos con huella)
     const res = await env.ASSETS.fetch(req);
     const extra = {};
