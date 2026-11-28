@@ -306,7 +306,7 @@ export class Hub extends DurableObject {
     const ITUNES = { humor: 'Comedy', charla: 'Society &amp; Culture', musica: 'Music', deportes: 'Sports', actualidad: 'News', cultura: 'Arts', historias: 'Society &amp; Culture', barrio: 'Society &amp; Culture', cine: 'TV &amp; Film', tecnologia: 'Technology', gastronomia: 'Arts', otros: 'Society &amp; Culture' };
     const cat = ITUNES[(r.category || 'otros').split(',')[0]] || 'Society &amp; Culture';
     const img = r.has_cover ? `${B}/api/program/${r.id}/cover` : `${B}/img/scenes/escena-${((r.scene || 1) - 1) % SCENE_COUNT + 1}.jpg`;
-    const ext = (mime) => (mime === 'audio/mp4' ? 'm4a' : mime === 'audio/ogg' ? 'ogg' : 'webm');
+    const ext = (mime) => (mime === 'audio/mpeg' ? 'mp3' : mime === 'audio/mp4' ? 'm4a' : mime === 'audio/ogg' ? 'ogg' : 'webm');
     const dur = (s) => { s = Math.round(s || 0); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
     const items = eps.map((e) => `
     <item>
@@ -554,10 +554,10 @@ export class Hub extends DurableObject {
         if (!r || (r.hidden && r.owner !== ident?.device_id)) return err(404, 'Este podcast no existe o se ha retirado');
         return json({ podcast: this.podcastPublic(r, ident?.device_id) });
       }
-      if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/audio(?:\.(?:webm|m4a|ogg))?$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
+      if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/audio(?:\.(?:webm|m4a|ogg|mp3))?$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
         const r = this.one('SELECT * FROM podcasts WHERE id=?', mm[1]);
         if (!r || (r.hidden && !(await this.isAdmin(req, url)))) return err(404, 'No disponible');
-        const ext = r.mime === 'audio/mp4' ? 'm4a' : r.mime === 'audio/ogg' ? 'ogg' : 'webm';
+        const ext = r.mime === 'audio/mpeg' ? 'mp3' : r.mime === 'audio/mp4' ? 'm4a' : r.mime === 'audio/ogg' ? 'ogg' : 'webm';
         const extra = { 'cache-control': 'public, max-age=3600' };
         if (url.searchParams.get('dl') === '1') {
           extra['content-disposition'] = `attachment; filename="${slugify(r.title)}.${ext}"`;

@@ -5,6 +5,8 @@ export function sniffAudio(u8) {
   if (u8[0] === 0x1a && u8[1] === 0x45 && u8[2] === 0xdf && u8[3] === 0xa3) return 'audio/webm';
   if (u8[0] === 0x4f && u8[1] === 0x67 && u8[2] === 0x67 && u8[3] === 0x53) return 'audio/ogg';
   if (u8[4] === 0x66 && u8[5] === 0x74 && u8[6] === 0x79 && u8[7] === 0x70) return 'audio/mp4';
+  // MP3 (los episodios se publican así para que valgan en Spotify y Apple)
+  if ((u8[0] === 0x49 && u8[1] === 0x44 && u8[2] === 0x33) || (u8[0] === 0xff && (u8[1] & 0xe6) === 0xe2)) return 'audio/mpeg';
   return null;
 }
 
@@ -32,6 +34,7 @@ export function audioDuration(u8, mime) {
     if (mime === 'audio/webm') return webmDuration(u8);
     if (mime === 'audio/ogg') return oggDuration(u8);
     if (mime === 'audio/mp4') return mp4Duration(u8);
+    if (mime === 'audio/mpeg') return mp3Duration(u8);
   } catch (e) {
     return null;
   }
@@ -184,4 +187,26 @@ function mp4Duration(u8) {
   if (mvhdDur && timescale) return mvhdDur / timescale;
   if (mehd && timescale) return mehd / timescale;
   return null;
+}
+
+/** MP3 (capa III): recorre las tramas y suma sus muestras. Exacto también con bitrate variable. */
+function mp3Duration(u8) {
+  let p = 0;
+  if (u8[0] === 0x49 && u8[1] === 0x44 && u8[2] === 0x33) p = 10 + ((u8[6] & 0x7f) << 21 | (u8[7] & 0x7f) << 14 | (u8[8] & 0x7f) << 7 | (u8[9] & 0x7f)) + (u8[5] & 0x10 ? 10 : 0);
+  const BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+  const BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+  const SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+  let samples = 0, rate = 0, frames = 0;
+  while (p + 4 <= u8.length) {
+    if (u8[p] !== 0xff || (u8[p + 1] & 0xe0) !== 0xe0) { p++; continue; } // busca la siguiente trama
+    const ver = (u8[p + 1] >> 3) & 3, layer = (u8[p + 1] >> 1) & 3;
+    const bi = u8[p + 2] >> 4, si = (u8[p + 2] >> 2) & 3, pad = (u8[p + 2] >> 1) & 1;
+    if (ver === 1 || layer !== 1 || bi === 0 || bi === 15 || si === 3) { p++; continue; }
+    const br = (ver === 3 ? BR1 : BR2)[bi] * 1000, sr = SR[ver][si];
+    const len = Math.floor(((ver === 3 ? 144 : 72) * br) / sr) + pad;
+    if (len < 4) { p++; continue; }
+    samples += ver === 3 ? 1152 : 576; rate = sr; frames++;
+    p += len;
+  }
+  return frames > 10 && rate ? samples / rate : null;
 }

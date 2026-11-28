@@ -10,7 +10,7 @@ import { requireIdentity } from '../common.js';
 import { db } from '../db.js';
 import { sendDelete, pickup } from '../inbox.js';
 import { audioCtx } from '../audio/voice.js';
-import { renderSegments, mixToMono, encodeBest, canEncodeOpus, normalizeEpisode } from '../audio/encode.js';
+import { renderSegments, mixToMono, encodeBest, canEncodeOpus, normalizeEpisode, encodeMp3 } from '../audio/encode.js';
 import { composeCover, SCENES, shrinkPhoto } from '../cover.js';
 import { myPrograms, programSheet, programPickerHtml, programCover } from '../programs.js';
 
@@ -342,10 +342,16 @@ export async function render(view, [id], { go }) {
   });
 
   // --- Guardar / publicar / borrar
-  async function rendered(onProgress) {
-    if (!isEdited() && !(await canEncodeOpus(SR))) return { blob: rec.blob, duration: finalLen() };
+  async function rendered(onProgress, { forPublish = false } = {}) {
     const pcm = renderSegments(buffer, finalSegs());
-    normalizeEpisode(pcm, SR); // mismo volumen que el resto de podcasts (−16 LUFS) y sin picos
+    if (forPublish) {
+      // Para publicar: volumen igualado (−16 LUFS, sin picos) y MP3, que vale en Spotify, Apple e iVoox
+      // y se comprime en segundo plano mucho más rápido que el tiempo real (también en iPhone)
+      normalizeEpisode(pcm, SR);
+      const blob = await encodeMp3(pcm, SR, { kbps: 56, onProgress });
+      return { blob, duration: pcm.length / SR };
+    }
+    if (!isEdited() && !(await canEncodeOpus(SR))) return { blob: rec.blob, duration: finalLen() };
     const blob = await encodeBest(pcm, SR, { bitrate: 48000, onProgress });
     return { blob, duration: pcm.length / SR };
   }
@@ -458,14 +464,14 @@ export async function render(view, [id], { go }) {
           a.close('go');
           const ps = progressSheet('Publicando', { background: true });
           try {
-            const r = await rendered((k) => ps.set(k * 0.8, `Comprimiendo el audio en este ${DEVICE_KIND}…`));
+            const r = await rendered((k) => ps.set(k * 0.8, `Comprimiendo el audio en este ${DEVICE_KIND}… ${Math.round(k * 100)}%`), { forPublish: true });
             if (r.blob.size > LIMITS.MAX_UPLOAD_BYTES) throw new Error('El audio pesa demasiado. Recórtalo un poco.');
             ps.set(0.85, 'Creando la portada…');
             const cover = await coverFor();
             ps.set(0.9, 'Subiendo…');
             const fd = new FormData();
             fd.append('meta', JSON.stringify({ title: rec.title, description: rec.description || '', chapters: finalChapters(), part: rec.part || 1, series: rec.series || '', scene: rec.scene || 1, programId: a.publishProgram?.() || '', clipOf: rec.clipOf || '' }));
-            fd.append('audio', r.blob, 'audio.' + (r.blob.type.includes('mp4') ? 'm4a' : 'webm'));
+            fd.append('audio', r.blob, 'audio.' + (r.blob.type.includes('mpeg') ? 'mp3' : r.blob.type.includes('mp4') ? 'm4a' : 'webm'));
             fd.append('cover', cover, 'cover.' + (cover.type === 'image/webp' ? 'webp' : 'jpg'));
             fd.append('turnstile', ts);
             ps.set(0.9, 'Subiendo…');

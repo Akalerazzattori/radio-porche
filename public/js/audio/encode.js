@@ -289,3 +289,19 @@ export function normalizeEpisode(pcm, sr, { target = -16, ceiling = 0.891 } = {}
   }
   return { lufs, gainDb };
 }
+
+/** PCM mono → MP3 (audio/mpeg) en un Web Worker, con progreso. Para publicar. */
+export function encodeMp3(pcm, sampleRate, { kbps = 56, onProgress } = {}) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker('/js/audio/mp3-worker.js');
+    w.onmessage = (e) => {
+      const d = e.data;
+      if (d.progress != null) onProgress?.(d.progress);
+      else if (d.done) { w.terminate(); onProgress?.(1); resolve(new Blob(d.parts, { type: 'audio/mpeg' })); }
+      else if (d.error) { w.terminate(); reject(new Error('No se ha podido comprimir el audio: ' + d.error)); }
+    };
+    w.onerror = (e) => { w.terminate(); reject(new Error('No se ha podido comprimir el audio')); };
+    const copy = new Float32Array(pcm); // el worker se lleva una copia (la del editor sigue valiendo)
+    w.postMessage({ pcm: copy, sr: sampleRate, kbps }, [copy.buffer]);
+  });
+}
