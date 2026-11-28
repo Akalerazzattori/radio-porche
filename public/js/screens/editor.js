@@ -3,7 +3,7 @@
 //  · «Quitar trozo» + marcar con el dedo = fuera ese trozo del medio
 //  · deshacer, escuchar, capítulos y zoom
 // Todo en el navegador: no se sube nada hasta publicar.
-import { api, turnstileWidget } from '../api.js';
+import { api, turnstileWidget, apiUpload } from '../api.js';
 import { LIMITS, minPublishSec, CLIP_MIN_SEC, CLIP_MAX_MIN } from '../config.js';
 import { html, mount, icon, toast, sheet, confirmSheet, promptSheet, fmtTime, setPct, DEVICE_KIND } from '../util.js';
 import { requireIdentity } from '../common.js';
@@ -349,10 +349,25 @@ export async function render(view, [id], { go }) {
     const blob = await encodeBest(pcm, SR, { bitrate: 48000, onProgress });
     return { blob, duration: pcm.length / SR };
   }
-  function progressSheet(title) {
-    const s = sheet(html`<h2 class="h2">${title}</h2><div class="progress"><i></i></div><p class="muted small" data-el="msg">Preparando el audio en este ${DEVICE_KIND}…</p>`, { dismissable: false });
+  function progressSheet(title, { background = false } = {}) {
+    const s = sheet(html`<h2 class="h2">${title}</h2><div class="progress"><i></i></div><p class="muted small" data-el="msg">Preparando el audio en este ${DEVICE_KIND}…</p>
+      ${background ? html`<button class="btn ghost full" data-a="bg">Seguir usando la app</button><p class="muted tiny center">Se termina de publicar solo. No cierres Radio Porche hasta que acabe.</p>` : ''}`, { dismissable: false });
     const bar = s.el.querySelector('.progress');
-    return { set: (k, msg) => { setPct(bar, '--p', k * 100); if (msg) s.el.querySelector('[data-el=msg]').textContent = msg; }, close: () => s.close() };
+    // En segundo plano: la hoja se quita y queda una pastilla con el progreso, estés donde estés
+    let pill = null, k0 = 0;
+    s.el.querySelector('[data-a=bg]')?.addEventListener('click', () => {
+      s.close();
+      pill = document.createElement('div');
+      pill.className = 'pub-pill';
+      pill.innerHTML = '<span class="dot"></span><span data-t>Publicando…</span>';
+      document.body.appendChild(pill);
+      pill.querySelector('[data-t]').textContent = `Publicando… ${Math.round(k0 * 100)}%`;
+    });
+    return {
+      set: (k, msg) => { k0 = k; setPct(bar, '--p', k * 100); if (msg) s.el.querySelector('[data-el=msg]').textContent = msg; if (pill) pill.querySelector('[data-t]').textContent = `Publicando… ${Math.round(k * 100)}%`; },
+      close: () => { s.close(); pill?.remove(); },
+      get inBackground() { return !!pill; },
+    };
   }
 
   view.querySelector('[data-act=back]').onclick = async () => {
@@ -441,7 +456,7 @@ export async function render(view, [id], { go }) {
           for (let i = 0; !ts && a.el.querySelector('.ts iframe') && i < 30; i++) { await new Promise((r) => setTimeout(r, 500)); ts = getTs(); }
           if (!ts && a.el.querySelector('.ts iframe')) return toast('Completa la comprobación de que eres una persona (el recuadro de arriba del botón)', 'bad');
           a.close('go');
-          const ps = progressSheet('Publicando');
+          const ps = progressSheet('Publicando', { background: true });
           try {
             const r = await rendered((k) => ps.set(k * 0.8, `Comprimiendo el audio en este ${DEVICE_KIND}…`));
             if (r.blob.size > LIMITS.MAX_UPLOAD_BYTES) throw new Error('El audio pesa demasiado. Recórtalo un poco.');
@@ -453,13 +468,16 @@ export async function render(view, [id], { go }) {
             fd.append('audio', r.blob, 'audio.' + (r.blob.type.includes('mp4') ? 'm4a' : 'webm'));
             fd.append('cover', cover, 'cover.' + (cover.type === 'image/webp' ? 'webp' : 'jpg'));
             fd.append('turnstile', ts);
-            const res = await api('/api/podcasts', { method: 'POST', form: fd });
+            ps.set(0.9, 'Subiendo…');
+            const res = await apiUpload('/api/podcasts', fd, (k) => ps.set(0.9 + k * 0.09, `Subiendo… ${Math.round(k * 100)}%`));
             ps.set(1, '¡Publicado!');
             await db.del('recordings', rec.id);
             sendDelete('recordings', rec.id);
+            const bg = ps.inBackground;
             ps.close();
             toast('¡Publicado como podcast!', 'good');
-            go(`/p/${res.podcast.id}`);
+            // Si te has ido a otra pantalla mientras se publicaba, no te movemos de donde estás
+            if (!bg || location.pathname.startsWith('/editor')) go(`/p/${res.podcast.id}`);
           } catch (err) {
             ps.close();
             // Antes era un aviso de 3 s y volvías a la misma hoja sin saber por qué: ahora el motivo se queda a la vista

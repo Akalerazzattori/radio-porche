@@ -25,6 +25,24 @@ export class ApiError extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
 }
 
+/** Subida con progreso real (fetch no lo da): para publicar, que es lo que más tarda. */
+export function apiUpload(path, form, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', path);
+    if (session.token) x.setRequestHeader('authorization', `Bearer ${session.token}`);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    x.onerror = () => reject(new ApiError(0, 'Sin conexión. Revisa tu internet.'));
+    x.onload = () => {
+      let data = null; try { data = JSON.parse(x.responseText); } catch {}
+      if (x.status >= 200 && x.status < 300) return resolve(data);
+      if (x.status === 401 && session.token) window.dispatchEvent(new CustomEvent('rp:logout'));
+      reject(new ApiError(x.status, data?.error || 'Algo ha fallado'));
+    };
+    x.send(form);
+  });
+}
+
 export async function api(path, { method = 'GET', body, form, raw, headers = {} } = {}) {
   const h = { ...headers };
   if (session.token) h.authorization = `Bearer ${session.token}`;
