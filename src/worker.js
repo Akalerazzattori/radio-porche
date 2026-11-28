@@ -90,6 +90,10 @@ async function seoPage(req, env, url, meta) {
 }
 
 export default {
+  // Cada 10 min despierta la puerta de Render (en el plan gratis se duerme a los 15 min sin uso)
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(fetch('https://radio-porche.onrender.com/robots.txt').catch(() => {}));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const path = url.pathname;

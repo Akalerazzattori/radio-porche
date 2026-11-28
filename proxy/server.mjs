@@ -4,31 +4,34 @@
 // Sin dependencias. Nada se guarda aquí.
 import http from 'node:http';
 import net from 'node:net';
+import https from 'node:https';
 import tls from 'node:tls';
-import { Readable } from 'node:stream';
 
 const T = new URL(process.env.TARGET || 'https://radio-porche.marcfont1991.workers.dev');
 const PORT = Number(process.env.PORT || 10000);
 const HOP = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer']);
 
-const server = http.createServer(async (req, res) => {
-  try {
-    const self = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
-    const h = {};
-    for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !k.startsWith('x-forwarded') && !k.startsWith('cf-')) h[k] = v;
-    if (h.origin) h.origin = T.origin; // el Worker solo acepta escrituras de su propio origen
-    if (h.referer) h.referer = String(h.referer).replace(self, T.origin);
-    const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Readable.toWeb(req);
-    const r = await fetch(new URL(req.url, T), { method: req.method, headers: h, body, duplex: 'half', redirect: 'manual' });
-    const out = {};
-    r.headers.forEach((v, k) => { if (!['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(k)) out[k] = v; });
-    if (out.location) out.location = out.location.replace(T.origin, self);
-    res.writeHead(r.status, out);
-    if (r.body && req.method !== 'HEAD') Readable.fromWeb(r.body).pipe(res); else res.end();
-  } catch (e) {
-    res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+// Páginas y API: se reenvían tal cual, sin descomprimir (llegan comprimidas al móvil = más rápido)
+const agent = new (T.protocol === 'https:' ? https : http).Agent({ keepAlive: true, maxSockets: 64 });
+const server = http.createServer((req, res) => {
+  const self = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+  const h = {};
+  for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !k.startsWith('x-forwarded') && !k.startsWith('cf-') && !k.startsWith('rndr-')) h[k] = v;
+  h.host = T.host;
+  if (h.origin) h.origin = T.origin; // el Worker solo acepta escrituras de su propio origen
+  if (h.referer) h.referer = String(h.referer).replace(self, T.origin);
+  const up = (T.protocol === 'https:' ? https : http).request({ host: T.hostname, port: T.port || undefined, servername: T.hostname, method: req.method, path: req.url, headers: h, agent }, (r) => {
+    const out = { ...r.headers };
+    delete out.connection; delete out['transfer-encoding'];
+    if (out.location) out.location = String(out.location).replace(T.origin, self);
+    res.writeHead(r.statusCode || 502, out);
+    r.pipe(res);
+  });
+  up.on('error', () => {
+    if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('Radio Porche no responde ahora mismo. Prueba en un momento.');
-  }
+  });
+  req.pipe(up);
 });
 
 // Directo: túnel del WebSocket tal cual hasta el Worker

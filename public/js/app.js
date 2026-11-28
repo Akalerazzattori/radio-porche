@@ -211,6 +211,13 @@ function watchVersion() {
     } catch {}
   }
   if (session.get()?.token) api('/api/me').then((me) => { if ((me.avatar || 0) !== (session.get()?.avatar || 0)) { session.update({ avatar: me.avatar || 0 }); if (location.pathname === '/perfil') route(); } }).catch(() => {});
+  // Dirección única: la de Render funciona también cuando LaLiga bloquea Cloudflare.
+  // Quien abre la dirección vieja (o la app instalada desde ella) salta a la nueva con su sesión.
+  if (location.hostname.endsWith('.workers.dev') && !location.search.includes('quedarse')) {
+    const t = session.token;
+    location.replace(`https://radio-porche.onrender.com${location.pathname}${location.search}${t ? '#recuperar=' + encodeURIComponent(t) : ''}`);
+    return;
+  }
   window.__rpBooted = true;
   route();
   welcomeOnce();
