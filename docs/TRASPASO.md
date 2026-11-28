@@ -46,9 +46,13 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 
 - **Dirección única = Render** (Marc lo aprobó el 28‑nov). La app en `*.workers.dev` salta sola a radio-porche.onrender.com pasando la sesión (`#recuperar=token`); `?quedarse=1` lo evita. Un cron del Worker (cada 10 min) mantiene despierta la puerta. El proxy reenvía sin descomprimir y con keep-alive. El audio del directo va por WebRTC entre aparatos, no pasa por la puerta. Render no deja cambiar la región de un servicio existente (la sync falla): para pasar a Frankfurt, borrar el servicio, poner `region: frankfurt` en render.yaml y «Manual sync».
 
+- **Sonido (29‑nov):** nivelador por micro en la mesa (cada voz a ≈ −21 dBFS, aprende solo mientras esa persona habla, por encima va el deslizador), automezcla con el nivel real, ducking a −6 dB (antes −12 y la música de fondo desaparecía), sonidos igualados dejando picos al limitador. Al publicar, el episodio se iguala a −16 LUFS (BS.1770) con limitador a −1 dBFS (`normalizeEpisode` en encode.js; en iPhone sin editar no se recodifica y no se iguala).
+- **Feed RSS por programa:** `/rss/<id>` (hub `programRss`), etiquetas de Apple, correo opcional del dueño (`feed_email`, solo lo ve él en la app). Se copia desde Editar programa. **Ojo: Apple y Spotify solo aceptan MP3/M4A; los episodios WebM (Android/Chrome) no valdrán hasta convertir a MP3 al publicar.**
+
 ## Pendiente / por verificar con Marc
 1. **Entrar con Google**: ya funciona (28‑nov el cordobés unió su usuario). Queda comprobar que la app está «En producción» en Google Cloud. ID `319749056185-fb23eiek427qih4guvsm649d3of53pjd.apps.googleusercontent.com`; debe pegarlo en Admin → Ajustes (su enlace de admin le daba «no válida»: usar el secreto `ADMIN_KEY` si hace falta) y publicar la app en Google Cloud («Público» → En producción). Luego Perfil → unir con Google.
 2. Probar en real (prueba 28‑nov hecha: arreglados publicar, pausa, voces, mesa, pre-escucha): grabación con pausa/bloqueo/relevo, compartir pantalla, efectos de invitados, pre-escucha, mesa sincronizada, enlace privado con portada en WhatsApp.
 3. Revisar efectos sintetizados (timbre, puerta, pasos, teléfono…) y sustituir los malos; Marc subirá risas/aplausos reales (Pixabay, Freesound CC0) en Admin → Biblioteca por carpetas.
-4. Ideas aparcadas: podcasts por cercanía, más oyentes (repetidor de pago), TURN, notificaciones push, premium, más hojas de ilustraciones/vecinos.
+4. Siguiente (Marc los quiere): convertir a MP3 al publicar (para Spotify/Apple), hablar con invitados fuera de antena, copia de seguridad de cada voz, reloj de emisión y escaleta.
+5. Ideas aparcadas: podcasts por cercanía, más oyentes (repetidor de pago), TURN, notificaciones push, premium, más hojas de ilustraciones/vecinos.
 5. Límites conocidos: ~15–20 oyentes y 8 micros; avisos solo con la app abierta; con datos móviles alguna conexión puede fallar; en iPhone la app instalada no comparte datos con Safari.

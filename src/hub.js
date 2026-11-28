@@ -14,6 +14,9 @@ const HOUR = 3600, DAY = 86400;
 const REASON_IDS = new Set(REPORT_REASONS.map((r) => r.id));
 const KINDS = new Set(['podcast', 'comment', 'chat', 'porch', 'identity']);
 
+const PUBLIC_ORIGIN = 'https://radio-porche.onrender.com'; // dirección oficial (funciona también con el bloqueo de LaLiga)
+const cleanEmail = (v) => { const e = String(v || '').trim().slice(0, 120); return /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(e) ? e : ''; };
+
 export class Hub extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -79,6 +82,8 @@ export class Hub extends DurableObject {
     const ph = this.sql.exec('PRAGMA table_info(porches)').toArray().map((c) => c.name);
     if (!ph.includes('live_program')) this.sql.exec("ALTER TABLE porches ADD COLUMN live_program TEXT NOT NULL DEFAULT ''");
     if (!cols.includes('avatar')) this.sql.exec('ALTER TABLE identities ADD COLUMN avatar INTEGER NOT NULL DEFAULT 0');
+    const pgc = this.sql.exec('PRAGMA table_info(programs)').toArray().map((c) => c.name);
+    if (!pgc.includes('feed_email')) this.sql.exec("ALTER TABLE programs ADD COLUMN feed_email TEXT NOT NULL DEFAULT ''"); // para Spotify/Apple (verificar que es tuyo)
     const pc = this.sql.exec('PRAGMA table_info(podcasts)').toArray().map((c) => c.name);
     if (!pc.includes('program_id')) this.sql.exec("ALTER TABLE podcasts ADD COLUMN program_id TEXT NOT NULL DEFAULT ''");
     if (!pc.includes('episode')) this.sql.exec('ALTER TABLE podcasts ADD COLUMN episode INTEGER NOT NULL DEFAULT 0');
@@ -289,6 +294,52 @@ export class Hub extends DurableObject {
     const out = [...new Set(arr)].slice(0, 3);
     return out.length ? out.join(',') : 'otros';
   }
+  /** Feed RSS del programa (formato de podcast con etiquetas de Apple): Spotify, Apple Podcasts, iVoox… lo leen solos. */
+  programRss(id) {
+    const r = this.one('SELECT * FROM programs WHERE id=? AND hidden=0', id);
+    if (!r) return err(404, 'No existe');
+    const porch = this.one('SELECT name, slug FROM porches WHERE id=?', r.porch_id) || {};
+    const owner = this.one('SELECT name FROM identities WHERE device_id=?', r.owner)?.name || porch.name || 'Radio Porche';
+    const eps = this.all('SELECT * FROM podcasts WHERE program_id=? AND hidden=0 ORDER BY created DESC LIMIT 300', r.id);
+    const B = PUBLIC_ORIGIN;
+    const x = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
+    const ITUNES = { humor: 'Comedy', charla: 'Society &amp; Culture', musica: 'Music', deportes: 'Sports', actualidad: 'News', cultura: 'Arts', historias: 'Society &amp; Culture', barrio: 'Society &amp; Culture', cine: 'TV &amp; Film', tecnologia: 'Technology', gastronomia: 'Arts', otros: 'Society &amp; Culture' };
+    const cat = ITUNES[(r.category || 'otros').split(',')[0]] || 'Society &amp; Culture';
+    const img = r.has_cover ? `${B}/api/program/${r.id}/cover` : `${B}/img/scenes/escena-${((r.scene || 1) - 1) % SCENE_COUNT + 1}.jpg`;
+    const ext = (mime) => (mime === 'audio/mp4' ? 'm4a' : mime === 'audio/ogg' ? 'ogg' : 'webm');
+    const dur = (s) => { s = Math.round(s || 0); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+    const items = eps.map((e) => `
+    <item>
+      <title>${x(e.title)}</title>
+      <description><![CDATA[${(e.description || e.title).replace(/]]>/g, '')}]]></description>
+      <link>${B}/p/${e.id}</link>
+      <guid isPermaLink="false">radioporche-${e.id}</guid>
+      <pubDate>${new Date(e.created).toUTCString()}</pubDate>
+      <enclosure url="${B}/api/podcasts/${e.id}/audio.${ext(e.mime)}" length="${e.bytes || 0}" type="${x(e.mime || 'audio/webm')}"/>
+      <itunes:duration>${dur(e.duration)}</itunes:duration>
+      ${e.episode ? `<itunes:episode>${e.episode}</itunes:episode>` : ''}
+      <itunes:image href="${B}/api/podcasts/${e.id}/cover"/>
+      <itunes:explicit>false</itunes:explicit>
+    </item>`).join('');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>${x(r.name)}</title>
+    <link>${B}/programa/${r.id}</link>
+    <atom:link href="${B}/rss/${r.id}" rel="self" type="application/rss+xml"/>
+    <language>es</language>
+    <description><![CDATA[${(r.description || `${r.name}, en ${porch.name || 'Radio Porche'}.`).replace(/]]>/g, '')}]]></description>
+    <itunes:author>${x(owner)}</itunes:author>
+    <itunes:owner><itunes:name>${x(owner)}</itunes:name>${r.feed_email ? `<itunes:email>${x(r.feed_email)}</itunes:email>` : ''}</itunes:owner>
+    <itunes:image href="${img}"/>
+    <image><url>${img}</url><title>${x(r.name)}</title><link>${B}/programa/${r.id}</link></image>
+    <itunes:category text="${cat}"/>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:type>episodic</itunes:type>${items}
+  </channel>
+</rss>`;
+    return new Response(xml, { headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': 'public, max-age=600' } });
+  }
   programPublic(r, viewer = null) {
     if (!r) return null;
     const porch = this.one('SELECT name, slug, freq FROM porches WHERE id=?', r.porch_id);
@@ -297,6 +348,7 @@ export class Hub extends DurableObject {
       id: r.id, porchId: r.porch_id, porchName: porch?.name || '', porchSlug: porch?.slug || '', name: r.name, description: r.description,
       category: r.category, scene: r.scene, hasCover: !!r.has_cover, created: r.created, owner: r.owner,
       episodes: st.n, lastEpisode: st.last || 0, listens: st.listens, hidden: !!r.hidden,
+      ...(viewer && viewer === r.owner ? { feedEmail: r.feed_email || '' } : {}),
     };
   }
 
@@ -489,6 +541,7 @@ export class Hub extends DurableObject {
         if (!d) return err(404, 'Sin portada');
         return new Response(d, { headers: { 'content-type': sniffImage(d) || 'image/jpeg', 'cache-control': 'public, max-age=300' } });
       }
+      if ((mm = /^\/api\/program\/([A-Za-z0-9_-]+)\/rss$/.exec(p)) && (m === 'GET' || m === 'HEAD')) return this.programRss(mm[1]);
       if (p === '/api/programs' && m === 'GET') {
         const ident = await this.auth(req);
         const porch = cleanId(url.searchParams.get('porch') || '');
@@ -501,7 +554,7 @@ export class Hub extends DurableObject {
         if (!r || (r.hidden && r.owner !== ident?.device_id)) return err(404, 'Este podcast no existe o se ha retirado');
         return json({ podcast: this.podcastPublic(r, ident?.device_id) });
       }
-      if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/audio$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
+      if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/audio(?:\.(?:webm|m4a|ogg))?$/.exec(p)) && (m === 'GET' || m === 'HEAD')) {
         const r = this.one('SELECT * FROM podcasts WHERE id=?', mm[1]);
         if (!r || (r.hidden && !(await this.isAdmin(req, url)))) return err(404, 'No disponible');
         const ext = r.mime === 'audio/mp4' ? 'm4a' : r.mime === 'audio/ogg' ? 'ogg' : 'webm';
@@ -753,8 +806,8 @@ export class Hub extends DurableObject {
       const name = cleanText(b.name, 60);
       if (!name) return err(400, 'Ponle nombre al programa');
       const id = randomId(7);
-      this.run('INSERT INTO programs (id,porch_id,owner,name,description,category,scene,created) VALUES (?,?,?,?,?,?,?,?)',
-        id, pr.id, me, name, cleanText(b.description, LIMITS.DESC_MAX, { multiline: true }), this.cleanCategories(b.categories ?? b.category), cleanInt(b.scene, 1, SCENE_COUNT, pr.scene || 1), now());
+      this.run('INSERT INTO programs (id,porch_id,owner,name,description,category,scene,created,feed_email) VALUES (?,?,?,?,?,?,?,?,?)',
+        id, pr.id, me, name, cleanText(b.description, LIMITS.DESC_MAX, { multiline: true }), this.cleanCategories(b.categories ?? b.category), cleanInt(b.scene, 1, SCENE_COUNT, pr.scene || 1), now(), cleanEmail(b.feedEmail));
       return json({ program: this.programPublic(this.one('SELECT * FROM programs WHERE id=?', id), me) });
     }
     if ((mm = /^\/api\/programs\/([A-Za-z0-9_-]+)\/edit$/.exec(p)) && m === 'POST') {
@@ -764,6 +817,7 @@ export class Hub extends DurableObject {
       const name = cleanText(b.name ?? r.name, 60) || r.name;
       const cat = b.categories !== undefined || b.category !== undefined ? this.cleanCategories(b.categories ?? b.category) : r.category;
       this.run('UPDATE programs SET name=?, description=?, category=?, scene=? WHERE id=?', name, cleanText(b.description ?? r.description, LIMITS.DESC_MAX, { multiline: true }), cat, cleanInt(b.scene ?? r.scene, 1, SCENE_COUNT, 1), r.id);
+      if (b.feedEmail !== undefined) this.run('UPDATE programs SET feed_email=? WHERE id=?', cleanEmail(b.feedEmail), r.id);
       this.run('UPDATE podcasts SET category=? WHERE program_id=?', cat.split(',')[0], r.id);
       return json({ program: this.programPublic(this.one('SELECT * FROM programs WHERE id=?', r.id), me) });
     }

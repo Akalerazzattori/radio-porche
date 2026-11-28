@@ -69,6 +69,12 @@ export async function programSheet(existing = null) {
     <p class="muted small">Un programa es tu "show": por ejemplo «La noche del porche». Cada vez que lo emites y publicas, es un episodio nuevo.</p>
     <label class="field">Nombre<input class="input" name="name" maxlength="60" value="${existing?.name || ''}" placeholder="La noche del porche"></label>
     <label class="field">De qué va<textarea class="input" name="desc" maxlength="${LIMITS.DESC_MAX}" rows="3" placeholder="Charla de barrio los jueves por la noche…">${existing?.description || ''}</textarea></label>
+    <div class="card col gap-s">
+      <b>Llévalo a Spotify, Apple Podcasts e iVoox</b>
+      ${existing ? html`<div class="row gap-s"><input class="input grow mono small" readonly value="${location.origin}/rss/${existing.id}" aria-label="Dirección del feed"><button class="btn sm yellow" type="button" data-copyrss="${location.origin}/rss/${existing.id}">Copiar</button></div>
+      <p class="muted tiny">Pega esta dirección (el «feed RSS») en Spotify for Creators, Apple Podcasts Connect o iVoox. Cada episodio que publiques en este programa aparecerá allí solo.</p>` : html`<p class="muted tiny">Cuando lo crees, aquí tendrás la dirección para darlo de alta en Spotify, Apple e iVoox.</p>`}
+      <label class="field">Tu correo para esas plataformas <span class="muted tiny">(opcional · sale en el feed, porque lo usan para comprobar que es tuyo)</span><input class="input" type="email" name="feedEmail" maxlength="120" value="${existing?.feedEmail || ''}" placeholder="tu@correo.com"></label>
+    </div>
     <div class="h3">Categorías</div>
     <button class="btn ghost cat-btn" data-a="cats"><span class="grow ellip" data-el="catlbl">${catName(cats, existing?.category || '') || 'Elegir categorías (máx. 3)'}</span>${icon('down')}</button>
     <div class="h3">Portada del programa</div>
@@ -92,7 +98,7 @@ export async function programSheet(existing = null) {
           return;
         }
         if (!e.target.closest('[data-a=save]')) return;
-        const body = { name: a.el.querySelector('[name=name]').value.trim(), description: a.el.querySelector('[name=desc]').value.trim(), categories: cat, scene };
+        const body = { name: a.el.querySelector('[name=name]').value.trim(), description: a.el.querySelector('[name=desc]').value.trim(), categories: cat, scene, feedEmail: a.el.querySelector('[name=feedEmail]').value.trim() };
         if (!body.name) return toast('Ponle nombre al programa', 'bad');
         try {
           const r = existing
@@ -104,6 +110,9 @@ export async function programSheet(existing = null) {
           toast(existing ? 'Programa guardado' : 'Programa creado', 'good');
           a.resolve(r.program); a.close(r.program);
         } catch (err) { toast(err.message, 'bad'); }
+      });
+      a.el.querySelector('[data-copyrss]')?.addEventListener('click', async (e) => {
+        try { await navigator.clipboard.writeText(e.currentTarget.dataset.copyrss); toast('Dirección copiada', 'good'); } catch { toast('Mantén pulsado el recuadro para copiarla'); }
       });
       a.el.querySelector('[data-ph]').onchange = async (e) => {
         const f = e.target.files[0];

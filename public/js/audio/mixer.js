@@ -8,6 +8,7 @@ const FADE = 1.5;
 const BG_LEVEL = 0.28; // música "a fondo"
 
 export class Mixer {
+  static VOICE_REF = 0.09; // referencia de las voces (≈ −21 dBFS de media al hablar)
   constructor() {
     const c = (this.ctx = audioCtx());
     this.voices = new Map(); // id -> {src, gain, mute, analyser, data, local, el}
@@ -83,16 +84,17 @@ export class Mixer {
       el = new Audio(); el.muted = true; el.srcObject = stream; el.play().catch(() => {});
       src = c.createMediaStreamSource(stream);
     }
-    const gain = c.createGain();
+    const lev = c.createGain();  // nivelador: lleva cada voz a la misma referencia que música y efectos
+    const gain = c.createGain(); // deslizador de la mesa
     const auto = c.createGain(); // automezcla: baja este micro cuando habla otro (misma sala)
     const mute = c.createGain();
     const analyser = c.createAnalyser(); analyser.fftSize = 512;
-    const pre = c.createAnalyser(); pre.fftSize = 512; // nivel antes de la automezcla
-    src.connect(gain); gain.connect(auto); gain.connect(pre); auto.connect(mute); mute.connect(analyser);
+    const pre = c.createAnalyser(); pre.fftSize = 512; // nivel tal cual llega (antes de nivelar y del deslizador)
+    src.connect(pre); src.connect(lev); lev.connect(gain); gain.connect(auto); auto.connect(mute); mute.connect(analyser);
     mute.connect(this.listenerSum);
     if (!local) mute.connect(this.monitor); // la propia voz solo con "Oírme" (en Voice)
     for (const [cid, m] of this.casa) if (cid !== id) mute.connect(m.sum);
-    const v = { id, src, gain, auto, pre, mute, analyser, data: new Float32Array(512), local, el, name, userMuted: false, ap: 0 };
+    const v = { id, src, lev, gain, auto, pre, mute, analyser, data: new Float32Array(512), local, el, name, userMuted: false, ap: 0, lvl: 0, levG: 1 };
     this.voices.set(id, v);
     if (this.soloMusic) mute.gain.value = 0;
     return v;
@@ -100,7 +102,7 @@ export class Mixer {
   removeVoice(id) {
     const v = this.voices.get(id);
     if (!v) return;
-    try { v.gain.disconnect(); v.auto.disconnect(); v.mute.disconnect(); if (!v.local) v.src.disconnect(); } catch {}
+    try { v.lev.disconnect(); v.gain.disconnect(); v.auto.disconnect(); v.mute.disconnect(); if (!v.local) v.src.disconnect(); } catch {}
     if (v.el) { v.el.srcObject = null; }
     this.voices.delete(id);
   }
@@ -255,8 +257,9 @@ export class Mixer {
     if (this.ducking && performance.now() > this.manualUntil && !this.soloMusic) {
       let max = 0;
       for (const v of this.voices.values()) if (!v.userMuted) max = Math.max(max, this.voiceLevel(v.id));
-      // Con voz, la música y los sonidos largos bajan a una cuarta parte (−12 dB): la voz siempre se entiende
-      const target = max > 0.1 ? 0.25 : 1;
+      // Con voz, la música y los sonidos largos bajan a la mitad (−6 dB): la voz se entiende y la música
+      // de fondo no desaparece (antes bajaba a la cuarta parte y, sumado al nivel «de fondo», casi no se oía)
+      const target = max > 0.1 ? 0.5 : 1;
       if (Math.abs(this.duck.gain.value - target) > 0.02) this.duck.gain.setTargetAtTime(target, t, target < 1 ? 0.12 : 0.6);
       if (Math.abs(this.fxLong.gain.value - target) > 0.02) this.fxLong.gain.setTargetAtTime(target, t, target < 1 ? 0.12 : 0.6);
     } else if (!this.ducking && this.duck.gain.value < 0.98) {
@@ -280,25 +283,37 @@ export class Mixer {
     if (!on) for (const v of this.voices.values()) v.auto.gain.setTargetAtTime(1, this.ctx.currentTime, 0.05);
   }
   automixTick() {
-    if (!this.automix) return;
     const t = this.ctx.currentTime;
-    const open = [...this.voices.values()].filter((v) => !v.userMuted && v.mute.gain.value > 0.01);
-    if (open.length < 2) { for (const v of this.voices.values()) if (v.auto.gain.value < 0.99) v.auto.gain.setTargetAtTime(1, t, 0.05); return; }
     const buf = this._amBuf || (this._amBuf = new Float32Array(512));
-    let sum = 0;
-    for (const v of open) {
+    const all = [...this.voices.values()];
+    for (const v of all) {
       v.pre.getFloatTimeDomainData(buf);
       let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-      const a = Math.sqrt(s / buf.length);
-      v.ap = a > v.ap ? a : v.ap * 0.9 + a * 0.1; // sube al momento, baja en ~¼ s
-      sum += v.ap;
+      v.a = Math.sqrt(s / buf.length); // nivel real del micro (quien habla cerca de su micro, más alto)
+      v.share = 1;
     }
-    // Reparto de ganancia (Dugan): cada micro recibe su parte del total. Quien habla ≈ 1; los que solo
-    // recogen de lejos se quedan muy abajo. Si nadie habla, se reparten a partes iguales.
-    for (const v of open) {
-      const g = sum > 1e-4 ? Math.max(0.05, v.ap / sum) : 1 / open.length;
-      const cur = v.auto.gain.value;
-      if (Math.abs(cur - g) > 0.01) v.auto.gain.setTargetAtTime(g, t, g > cur ? 0.004 : 0.06);
+    // 1) Automezcla: con el nivel REAL (no el nivelado) se ve quién habla pegado a su micro
+    const open = all.filter((v) => !v.userMuted && v.mute.gain.value > 0.01);
+    if (this.automix && open.length >= 2) {
+      let sum = 0;
+      for (const v of open) { v.ap = v.a > v.ap ? v.a : v.ap * 0.9 + v.a * 0.1; sum += v.ap; } // sube al momento, baja en ~¼ s
+      // Reparto de ganancia (Dugan): quien habla ≈ 1; los que solo le recogen de lejos, muy abajo
+      for (const v of open) {
+        const g = sum > 1e-4 ? Math.max(0.05, v.ap / sum) : 1 / open.length;
+        v.share = g;
+        const cur = v.auto.gain.value;
+        if (Math.abs(cur - g) > 0.01) v.auto.gain.setTargetAtTime(g, t, g > cur ? 0.004 : 0.06);
+      }
+    } else for (const v of all) if (v.auto.gain.value < 0.99) v.auto.gain.setTargetAtTime(1, t, 0.05);
+    // 2) Nivelador: aprende el volumen de cada voz SOLO mientras esa persona es quien habla, y la
+    //    lleva poco a poco a la referencia (≈ −21 dBFS, como la música «alta» y los efectos).
+    //    Así nadie grita ni se pierde, y no se sube el micro que solo recoge a otro. Tu deslizador manda encima.
+    for (const v of all) {
+      if (v.a > 0.012 && v.share > 0.6) v.lvl = v.lvl ? v.lvl * 0.97 + v.a * 0.03 : v.a; // ~1 s
+      if (v.lvl) {
+        const g = Math.min(2.5, Math.max(0.25, Mixer.VOICE_REF / v.lvl));
+        if (Math.abs(g - v.levG) > 0.02) { v.levG = g; v.lev.gain.setTargetAtTime(g, t, 0.4); }
+      }
     }
   }
 

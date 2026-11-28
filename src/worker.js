@@ -99,6 +99,10 @@ export default {
     const path = url.pathname;
     const ip = req.headers.get('CF-Connecting-IP') || '0.0.0.0';
 
+    // ---------- Feed RSS de un programa (dirección corta para Spotify, Apple Podcasts, iVoox…)
+    const rss = /^\/rss\/([A-Za-z0-9_-]{4,40})(?:\.xml)?$/.exec(path);
+    if (rss) return withHeaders(await hub(env).fetch(`https://hub/api/program/${rss[1]}/rss`, { method: req.method }));
+
     // ---------- WebSocket de sala
     const ws = /^\/api\/room\/([A-Za-z0-9_-]{4,40})\/ws$/.exec(path);
     if (ws) {

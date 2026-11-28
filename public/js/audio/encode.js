@@ -231,3 +231,61 @@ export async function encodeBest(pcm, sampleRate, opts = {}) {
   }
   return recordRealtime(pcm, sampleRate, opts);
 }
+
+/**
+ * Igualar el volumen del episodio al estándar de podcast (−16 LUFS, como piden Spotify y Apple)
+ * con un limitador de picos a −1 dBFS. Mide la sonoridad según ITU-R BS.1770 (filtro K, bloques de
+ * 400 ms y puertas de −70 LUFS y −10 LU). Trabaja sobre el PCM mono, en el sitio.
+ * Devuelve la sonoridad medida y la ganancia aplicada (dB).
+ */
+export function normalizeEpisode(pcm, sr, { target = -16, ceiling = 0.891 } = {}) {
+  const n = pcm.length;
+  if (n < sr) return { lufs: null, gainDb: 0 };
+  // Filtro K (estante +4 dB a 1,5 kHz + paso alto a 38 Hz), coeficientes para cualquier frecuencia
+  const biquad = (b0, b1, b2, a0, a1, a2) => [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  let w = (2 * Math.PI * 1500) / sr, A = Math.pow(10, 4 / 40), al = Math.sin(w) / (2 * Math.SQRT1_2), cw = Math.cos(w), sA = Math.sqrt(A);
+  const f1 = biquad(A * (A + 1 + (A - 1) * cw + 2 * sA * al), -2 * A * (A - 1 + (A + 1) * cw), A * (A + 1 + (A - 1) * cw - 2 * sA * al), A + 1 - (A - 1) * cw + 2 * sA * al, 2 * (A - 1 - (A + 1) * cw), A + 1 - (A - 1) * cw - 2 * sA * al);
+  w = (2 * Math.PI * 38) / sr; al = Math.sin(w) / (2 * 0.5); cw = Math.cos(w);
+  const f2 = biquad((1 + cw) / 2, -(1 + cw), (1 + cw) / 2, 1 + al, -2 * cw, 1 - al);
+  const step = Math.floor(sr * 0.1), blk = step * 4; // bloques de 400 ms cada 100 ms
+  const sq = new Float32Array(Math.ceil(n / step)); // energía filtrada por tramos de 100 ms
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+  for (let i = 0; i < n; i++) {
+    const x = pcm[i];
+    const y = f1[0] * x + f1[1] * x1 + f1[2] * x2 - f1[3] * y1 - f1[4] * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+    const v = f2[0] * y + f2[1] * u1 + f2[2] * u2 - f2[3] * v1 - f2[4] * v2; u2 = u1; u1 = y; v2 = v1; v1 = v;
+    sq[(i / step) | 0] += v * v;
+  }
+  const z = [];
+  for (let j = 0; j + 4 <= sq.length; j++) z.push((sq[j] + sq[j + 1] + sq[j + 2] + sq[j + 3]) / blk);
+  const L = (e) => -0.691 + 10 * Math.log10(e);
+  const abs = z.filter((e) => e > 0 && L(e) > -70);
+  if (!abs.length) return { lufs: null, gainDb: 0 };
+  const rel = L(abs.reduce((s, e) => s + e, 0) / abs.length) - 10;
+  const gated = abs.filter((e) => L(e) > rel);
+  const lufs = L(gated.reduce((s, e) => s + e, 0) / gated.length);
+  const gainDb = Math.max(-12, Math.min(15, target - lufs));
+  const g = Math.pow(10, gainDb / 20);
+  // Limitador con anticipación por bloques de 2,5 ms: ningún pico pasa de −1 dBFS
+  const b = Math.max(16, Math.floor(sr * 0.0025)), nb = Math.ceil(n / b);
+  const need = new Float32Array(nb);
+  for (let k = 0; k < nb; k++) {
+    let pk = 0; const e = Math.min(n, (k + 1) * b);
+    for (let i = k * b; i < e; i++) { const a = pcm[i] < 0 ? -pcm[i] : pcm[i]; if (a > pk) pk = a; }
+    need[k] = pk * g > ceiling ? ceiling / (pk * g) : 1;
+  }
+  const rel1 = 1 / ((0.15 * sr) / b); // vuelve en ~150 ms
+  let prev = Math.min(1, need[0], nb > 1 ? need[1] : 1); // también si el pico está en el primer instante
+  for (let k = 0; k < nb; k++) {
+    const tgt = Math.min(need[k], k ? need[k - 1] : 1, k + 1 < nb ? need[k + 1] : 1);
+    const cur = Math.min(tgt, prev + rel1);
+    const e = Math.min(n, (k + 1) * b), len = e - k * b;
+    for (let i = k * b, j = 0; i < e; i++, j++) {
+      let y = pcm[i] * g * (prev + ((cur - prev) * j) / len);
+      if (y > 0.95) y = 0.95; else if (y < -0.95) y = -0.95; // red de seguridad
+      pcm[i] = y;
+    }
+    prev = cur;
+  }
+  return { lufs, gainDb };
+}

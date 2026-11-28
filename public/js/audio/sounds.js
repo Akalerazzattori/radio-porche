@@ -64,7 +64,8 @@ export function normalizeLoudness(buf, target = 0.125) {
   if (!count || peak < 1e-4) return buf;
   const rms = Math.sqrt(sum / count);
   let g = target / rms;
-  g = Math.min(g, 0.95 / peak, 6);
+  // Los picos de más los recoge el limitador de la salida: así las canciones con picos no se quedan flojas
+  g = Math.min(g, 1.6 / peak, 6);
   g = Math.max(g, 0.2);
   if (Math.abs(g - 1) < 0.05) return buf;
   for (let c = 0; c < chs; c++) { const d = data[c]; for (let j = 0; j < n; j++) d[j] *= g; }

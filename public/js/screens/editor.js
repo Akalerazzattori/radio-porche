@@ -10,7 +10,7 @@ import { requireIdentity } from '../common.js';
 import { db } from '../db.js';
 import { sendDelete, pickup } from '../inbox.js';
 import { audioCtx } from '../audio/voice.js';
-import { renderSegments, mixToMono, encodeBest, canEncodeOpus } from '../audio/encode.js';
+import { renderSegments, mixToMono, encodeBest, canEncodeOpus, normalizeEpisode } from '../audio/encode.js';
 import { composeCover, SCENES, shrinkPhoto } from '../cover.js';
 import { myPrograms, programSheet, programPickerHtml, programCover } from '../programs.js';
 
@@ -345,6 +345,7 @@ export async function render(view, [id], { go }) {
   async function rendered(onProgress) {
     if (!isEdited() && !(await canEncodeOpus(SR))) return { blob: rec.blob, duration: finalLen() };
     const pcm = renderSegments(buffer, finalSegs());
+    normalizeEpisode(pcm, SR); // mismo volumen que el resto de podcasts (−16 LUFS) y sin picos
     const blob = await encodeBest(pcm, SR, { bitrate: 48000, onProgress });
     return { blob, duration: pcm.length / SR };
   }
