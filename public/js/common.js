@@ -44,8 +44,19 @@ function setTerms() { localStorage.setItem('rp_terms', LEGAL.TERMS_VERSION); }
 
 const legalLinks = html`<a href="/legal/condiciones" data-close="">Condiciones</a>, <a href="/legal/normas" data-close="">Normas</a> y <a href="/legal/privacidad" data-close="">Privacidad</a>`;
 
-/** Primera visita: aviso de edad y de almacenamiento. */
-export function welcomeOnce() {
+/** Primera visita sin cuenta: hay que crearla, entrar con Google o vincular un porche que ya tienes. */
+export async function welcomeOnce() {
+  if (!session.token) {
+    while (!session.token) {
+      const r = await requireIdentity('', { mandatory: true });
+      if (r === 'recover' && !session.token) await recoverSheet();
+      // Si ha abierto las Condiciones o la Privacidad, le dejamos leerlas y volvemos al salir
+      await new Promise((ok) => setTimeout(ok, 250)); // deja que la navegación ocurra
+      while (!session.token && location.pathname.startsWith('/legal')) await new Promise((ok) => setTimeout(ok, 400));
+    }
+    localStorage.setItem('rp_welcome', '1');
+    return;
+  }
   if (localStorage.getItem('rp_welcome')) return;
   const s = sheet(html`
     <img class="welcome-logo" src="/img/logo-v3.webp" alt="Radio Porche" width="300" height="104">
@@ -69,13 +80,13 @@ export async function checkTermsVersion() {
 }
 
 /** Devuelve true si hay identidad (pide el nombre si no). */
-export async function requireIdentity(reason = '') {
+export async function requireIdentity(reason = '', { mandatory = false } = {}) {
   if (session.token) return true;
   const cfg = await getConfig();
   if (cfg.pausePorches) toast('Ahora mismo no se pueden abrir porches nuevos, pero puedes entrar para escuchar y comentar.');
   let getToken = () => '';
   const s = sheet(html`
-    <h2 class="h2">Entra en Radio Porche</h2>
+    ${mandatory ? html`<img class="welcome-logo" src="/img/logo-v3.webp" alt="Radio Porche" width="300" height="104"><p class="center b">Radios de barrio en directo. Crea tu cuenta para escuchar, comentar y emitir.</p>` : html`<h2 class="h2">Entra en Radio Porche</h2>`}
     ${reason ? html`<p class="muted small">${reason}</p>` : ''}
     <div class="g-wrap hidden" data-el="gwrap"><div class="gbtn" data-el="gbtn"></div><p class="muted tiny center">Con Google entras igual en todos tus aparatos, sin códigos.</p><div class="or-sep"><span>o solo con tu nombre</span></div></div>
     <label class="field">Tu nombre
@@ -86,6 +97,7 @@ export async function requireIdentity(reason = '') {
     <div class="ts"></div>
     <button class="btn yellow big" data-act="go">Entrar</button>
     <button class="btn ghost" data-act="recover">Ya tengo porche en otro aparato</button>`, {
+    dismissable: !mandatory,
     async onMount(api2) {
       const el = api2.el;
       // Entrar con Google (si está activado)
@@ -101,7 +113,7 @@ export async function requireIdentity(reason = '') {
       }).then((on) => { if (on) el.querySelector('[data-el=gwrap]').classList.remove('hidden'); });
       getToken = await turnstileWidget(el.querySelector('.ts'));
       setTimeout(() => el.querySelector('input[name=name]').focus(), 80);
-      el.querySelector('[data-act=recover]').onclick = () => { api2.close(null); recoverSheet(); };
+      el.querySelector('[data-act=recover]').onclick = () => { api2.close('recover'); if (!mandatory) recoverSheet(); };
       el.querySelector('[data-act=go]').onclick = async () => {
         const name = el.querySelector('input[name=name]').value.trim();
         if (name.length < LIMITS.NAME_MIN || !new RegExp(NAME_PATTERN).test(name)) return toast('Escribe un nombre válido (2–30 letras o números)', 'bad');
@@ -120,7 +132,8 @@ export async function requireIdentity(reason = '') {
       };
     },
   });
-  return (await s.done) === 'ok';
+  const v = await s.done;
+  return mandatory && v === 'recover' ? 'recover' : v === 'ok';
 }
 
 /** Después de entrar (con nombre, Google, código…): guarda la sesión y avisa. */
