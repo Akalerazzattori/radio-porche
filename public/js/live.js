@@ -308,9 +308,7 @@ export const live = {
   setListenHere(on) {
     if (this.role === 'host') this.mixer?.setMonitor(on);
     else { this.hearHere = on; if (this.audio) this.audio.muted = !on; }
-    // Escuchar aquí = lo oyes todo, también tu voz (si llevas cascos)
-    const v = this.role === 'host' ? this.voice : this.guestVoice;
-    if (v) v.setMonitor(on && v.headphones !== false);
+    // «Escuchar la emisión» y «Oír mi voz» van por separado: puedes oír a todos sin oírte a ti
     emit('update');
   },
   listenHere() { return this.role === 'host' ? !!this.mixer?.monitorOn : !!this.hearHere; },

@@ -109,7 +109,7 @@ function roleBadge() {
       <button class="info-btn sm" data-act="roleinfo" aria-label="Cómo funciona">i</button></div>
     <div class="dev-toggles">
       <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="michere" ${live.micHere() ? 'checked' : ''}><span></span></span> Micro aquí</label>
-      <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="listenhere" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar aquí</label>
+      <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="listenhere" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar en este aparato</label>
     </div>
   </div>`;
 }
@@ -118,7 +118,7 @@ function roleInfoSheet() {
   sheet(html`
     <h2 class="h2">Tu estudio en varios aparatos</h2>
     <p>Puedes tener el Estudio abierto en tu <b>móvil</b> y en tu <b>ordenador</b> a la vez. Los mandos (botonera, volúmenes, invitados, salir al aire, pausa y fin) funcionan en los dos.</p>
-    <p>En cada aparato eliges: <b>Micro aquí</b> (hablar por él) y <b>Escuchar aquí</b> (oír la emisión).</p>
+    <p>En cada aparato eliges: <b>Micro aquí</b> (hablar por él), <b>Escuchar en este aparato</b> (oír todo: música, efectos y a los demás) y <b>Oír mi voz</b> (oírte a ti en los cascos). Son independientes, y silenciar tu micro no te quita oír a los demás.</p>
     <p><b>Emite</b> uno de ellos: el que junta el sonido y lo manda a los oyentes. Antes de salir al aire emite el que tienes delante; si los dos están a la vista, el ordenador (no se duerme). Ya en el aire, si el móvil que emite se bloquea o cambias de app, la emisión pasa sola al ordenador.</p>
     <p class="muted small">Para usar el ordenador: en el móvil, Perfil → «Vincular otro aparato», y escribe el código en el ordenador. Luego abre allí el Estudio. Consejo: en el aparato que emite, no cierres la tapa ni lo bloquees.</p>
     <button class="btn yellow" data-close="">Entendido</button>`);
@@ -337,7 +337,10 @@ function buildListener(view, porch, ctx) {
         ${raw(meterHtml())}
         ${vs.tpl}
         <div class="row gap">
-          <label class="row gap-s grow small"><span class="switch"><input type="checkbox" data-act="monitor"><span></span></span> Oírme <span class="muted tiny">(con cascos de cable suena sin retraso)</span></label>
+          <div class="col gap-s grow">
+            <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="glisten" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar en este aparato <span class="muted tiny">(todo: música y los demás)</span></label>
+            <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="monitor" ${live.guestVoice?.monitorOn ? 'checked' : ''}><span></span></span> Oír mi voz <span class="muted tiny">(en tus cascos)</span></label>
+          </div>
           <button class="mic-btn" data-act="selfmute" aria-label="Silenciarme">${icon('mic')}</button>
         </div>
         <div class="row gap">${live.isOwner ? '' : html`<button class="btn ghost grow" data-act="gfx">${icon('bolt')} Efectos</button>`}<button class="btn ghost grow" data-act="gshare">${icon('tab')} Compartir pantalla</button></div>
@@ -386,6 +389,7 @@ function buildListener(view, porch, ctx) {
   });
   section.addEventListener('change', (e) => {
     if (e.target.matches('[data-act=monitor]')) live.guestVoice?.setMonitor(e.target.checked);
+    if (e.target.matches('[data-act=glisten]')) live.setListenHere(e.target.checked);
   });
   const offs = [onLive('update', paint), onLive('react', (e) => floatReaction(section, e)), onLive('needTap', () => {
     const el = document.createElement('div');
@@ -428,10 +432,10 @@ function buildGreenRoom(view, porch, ctx) {
           <div data-el="voice"></div>
           <button class="btn yellow pulse-hint full" data-act="startmic">${icon('mic')} Probar micro</button>
           <div class="row gap two">
-            <label class="row gap-s small grow"><span class="switch"><input type="checkbox" data-act="monitor" ${headphones && localStorage.getItem('rp_oirme') !== '0' ? 'checked' : ''}><span></span></span> Oírme</label>
+            <label class="row gap-s small grow"><span class="switch"><input type="checkbox" data-act="monitor" ${headphones && localStorage.getItem('rp_oirme') !== '0' ? 'checked' : ''}><span></span></span> Oír mi voz</label>
             <label class="row gap-s small grow"><span class="switch"><input type="checkbox" data-act="hp" ${headphones ? 'checked' : ''}><span></span></span> Llevo cascos</label>
           </div>
-          <div class="muted tiny">«Oírme»: tu voz en tus cascos. Con Bluetooth llega con unas décimas de retraso; con cascos de cable, al instante.</div>
+          <div class="muted tiny">«Oír mi voz»: te oyes a ti en tus cascos. Con Bluetooth llega con unas décimas de retraso; con cascos de cable, al instante.</div>
         </div>`}
         <div class="h3">2 · ¿Qué programa emites?</div>
         <div data-el="progs"><p class="muted small">Cargando tus programas…</p></div>
@@ -690,9 +694,10 @@ function buildBooth(view, porch, ctx) {
         <b>Tu micro y tus cascos</b>
         <div class="row gap wrap">
           <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="hp" ${hp ? 'checked' : ''}><span></span></span> Llevo cascos</label>
-          <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="monitor" ${live.voice?.monitorOn ? 'checked' : ''}><span></span></span> Oírme</label>
+          <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="listenhere" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar en este aparato</label>
+          <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="monitor" ${live.voice?.monitorOn ? 'checked' : ''}><span></span></span> Oír mi voz</label>
         </div>
-        <div class="muted tiny">Sin cascos, deja «Escuchar aquí» apagado: si suena por el altavoz, el micro lo recoge y se acopla. Con gente alrededor, usa siempre cascos.</div>
+        <div class="muted tiny"><b>Escuchar en este aparato</b>: oyes todo (música, efectos y a los demás). <b>Oír mi voz</b>: te oyes a ti en los cascos. Van por separado, y si te silencias sigues oyendo a los demás. Sin cascos, deja «Escuchar en este aparato» apagado: si suena por el altavoz, el micro lo recoge y se acopla. Con gente alrededor, usa siempre cascos.</div>
         <div data-el="vsel"></div>
       </div>`}
       ${rows.map((g) => html`
