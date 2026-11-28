@@ -42,6 +42,8 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 
 - **Causa real de la pantalla negra del 28‑nov: el bloqueo de LaLiga.** Los fines de semana con partidos, las operadoras españolas bloquean IPs de Cloudflare y la web no carga (ni Safari ni Chrome, a todos a la vez en la misma conexión). Desde fuera de España carga bien. Al acabar los partidos vuelve sola. Solución inmediata: VPN (p. ej. app 1.1.1.1/WARP) o esperar. A largo plazo: estudiar alojamiento fuera de las IPs compartidas de Cloudflare.
 
+- **Puerta alternativa (`proxy/main.ts`, Deno Deploy)**: reenvía páginas, API y WebSocket al Worker desde fuera de Cloudflare, para entrar cuando LaLiga bloquea. Probado en local (app, estudio, invitado, mesa, pausa). Para que «Entrar con Google» funcione allí hay que añadir su dirección en Google Cloud → Credenciales → Orígenes autorizados. Ojo: todos los que entran por ahí comparten IP para los límites anti-abuso (si molesta: cabecera con clave secreta para pasar la IP real).
+
 ## Pendiente / por verificar con Marc
 1. **Entrar con Google**: ya funciona (28‑nov el cordobés unió su usuario). Queda comprobar que la app está «En producción» en Google Cloud. ID `319749056185-fb23eiek427qih4guvsm649d3of53pjd.apps.googleusercontent.com`; debe pegarlo en Admin → Ajustes (su enlace de admin le daba «no válida»: usar el secreto `ADMIN_KEY` si hace falta) y publicar la app en Google Cloud («Público» → En producción). Luego Perfil → unir con Google.
 2. Probar en real (prueba 28‑nov hecha: arreglados publicar, pausa, voces, mesa, pre-escucha): grabación con pausa/bloqueo/relevo, compartir pantalla, efectos de invitados, pre-escucha, mesa sincronizada, enlace privado con portada en WhatsApp.
