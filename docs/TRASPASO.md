@@ -40,6 +40,8 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 
 - 28‑nov tarde: pantalla negra en Safari y app instalada. Causa probable: el arranque esperaba a IndexedDB (en Safari a veces no contesta). Arreglado con tiempos máximos (app.js 2,5 s, db.js 4 s), `boot-guard.js` (a los 7 s sin pantalla enseña «NO HA CARGADO», el error y «Reparar» = borra sw y cachés, no datos; ojo: la CSP bloquea estilos en línea, usar clases o `el.style`) y sw con 6 s de espera máxima al abrir. Si alguien ve negro: captura de esa pantalla.
 
+- **Causa real de la pantalla negra del 28‑nov: el bloqueo de LaLiga.** Los fines de semana con partidos, las operadoras españolas bloquean IPs de Cloudflare y la web no carga (ni Safari ni Chrome, a todos a la vez en la misma conexión). Desde fuera de España carga bien. Al acabar los partidos vuelve sola. Solución inmediata: VPN (p. ej. app 1.1.1.1/WARP) o esperar. A largo plazo: estudiar alojamiento fuera de las IPs compartidas de Cloudflare.
+
 ## Pendiente / por verificar con Marc
 1. **Entrar con Google**: ya funciona (28‑nov el cordobés unió su usuario). Queda comprobar que la app está «En producción» en Google Cloud. ID `319749056185-fb23eiek427qih4guvsm649d3of53pjd.apps.googleusercontent.com`; debe pegarlo en Admin → Ajustes (su enlace de admin le daba «no válida»: usar el secreto `ADMIN_KEY` si hace falta) y publicar la app en Google Cloud («Público» → En producción). Luego Perfil → unir con Google.
 2. Probar en real (prueba 28‑nov hecha: arreglados publicar, pausa, voces, mesa, pre-escucha): grabación con pausa/bloqueo/relevo, compartir pantalla, efectos de invitados, pre-escucha, mesa sincronizada, enlace privado con portada en WhatsApp.
