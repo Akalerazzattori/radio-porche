@@ -1,0 +1,9 @@
+# Render: puerta alternativa de Radio Porche (ver proxy/server.mjs y docs/TRASPASO.md)
+services:
+  - type: web
+    name: radio-porche
+    runtime: node
+    plan: free
+    buildCommand: echo listo
+    startCommand: node proxy/server.mjs
+    healthCheckPath: /robots.txt
