@@ -64,7 +64,7 @@ export class Room extends DurableObject {
     for (const w of this.sockets()) {
       const a = this.att(w);
       if (!full && a.role === 'listener') continue;
-      out.push({ cid: a.cid, kind: a.kind || 'móvil', av: a.av || 0, owner: !!a.isOwner, name: a.name || 'Oyente', role: a.role, mode: a.mode || '', hp: !!a.hp, muted: !!a.muted, isMod: !!a.isMod, dev: a.dev || '', micReq: a.micReq || null });
+      out.push({ cid: a.cid, kind: a.kind || 'móvil', av: a.av || 0, owner: !!a.isOwner, name: a.name || 'Oyente', role: a.role, mode: a.mode || '', hp: !!a.hp, muted: !!a.muted, selfMuted: !!a.selfMuted, isMod: !!a.isMod, dev: a.dev || '', micReq: a.micReq || null });
     }
     return out;
   }
@@ -241,8 +241,8 @@ export class Room extends DurableObject {
         a.lastMic = Date.now();
         a.micReq = { mode: msg.mode === 'patio' ? 'patio' : 'casa', hp: !!msg.hp, ts: Date.now() };
         this.setAtt(ws, a);
-        // Con enlace de invitación: entra directo al micro (sin esperar a "Dar paso")
-        if ((a.invited || a.isOwner) && this.counts().mics < LIMITS.ROOM_MAX_MICS) {
+        // Siempre da paso el presentador (Marc lo pidió así). Solo tus propios aparatos entran directos.
+        if (a.isOwner && this.counts().mics < LIMITS.ROOM_MAX_MICS) {
           await this.makeGuest(ws, a);
           return;
         }
@@ -274,9 +274,14 @@ export class Room extends DurableObject {
         await this.makeGuest(ws, a);
         return;
       }
+      case 'selfMute': { // el invitado se corta el micro: que el presentador lo vea en la mesa
+        if (a.role !== 'guest') return;
+        a.selfMuted = !!msg.on; this.setAtt(ws, a); this.pushPeople();
+        return;
+      }
       case 'leaveMic': {
         if (a.role !== 'guest') return;
-        a.role = 'listener'; a.mode = ''; this.setAtt(ws, a);
+        a.role = 'listener'; a.mode = ''; a.selfMuted = false; a.muted = false; a.lastMic = 0; this.setAtt(ws, a); // puede volver a pedir micro cuando quiera
         if (this.guestKey(a)) { delete this.state.guests[this.guestKey(a)]; await this.save(); }
         const h = this.host();
         if (h) this.send(h, { t: 'peerLeft', cid: a.cid });

@@ -52,7 +52,7 @@ export class StudioPeers {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, bundlePolicy: 'max-bundle' });
     const track = outStream.getAudioTracks()[0];
     const tr = pc.addTransceiver(track, { direction: role === 'guest' ? 'sendrecv' : 'sendonly', streams: [outStream] });
-    const peer = { pc, role, tr, restarts: 0 };
+    const peer = { pc, role, tr, restarts: 0, sid: Math.random().toString(36).slice(2, 10) };
     this.peers.set(cid, peer);
     pc.onicecandidate = (e) => e.candidate && this.send(cid, { type: 'ice', candidate: e.candidate });
     pc.ontrack = (e) => {
@@ -74,7 +74,7 @@ export class StudioPeers {
     if (!p) return;
     const o = await p.pc.createOffer({ iceRestart });
     await p.pc.setLocalDescription(o);
-    this.send(cid, { type: 'offer', sdp: p.pc.localDescription.sdp });
+    this.send(cid, { type: 'offer', sdp: p.pc.localDescription.sdp, sid: p.sid });
   }
 
   async onSignal(from, data) {
@@ -113,7 +113,9 @@ export class ClientPeer {
   async onSignal(from, data) {
     if (!data) return;
     if (data.type === 'offer') {
-      if (!this.pc || this.host !== from || this.pc.signalingState === 'closed') this.reset(from);
+      // Conexión nueva del estudio (p. ej. el invitado salió y volvió a entrar): empezamos de cero
+      if (!this.pc || this.host !== from || this.pc.signalingState === 'closed' || (data.sid && data.sid !== this.sid)) this.reset(from);
+      this.sid = data.sid;
       const pc = this.pc;
       try {
         await pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });

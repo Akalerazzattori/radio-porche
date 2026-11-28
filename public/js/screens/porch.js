@@ -312,6 +312,7 @@ function buildListener(view, porch, ctx) {
   function paintBottom() {
     const me = live.people.find((p) => p.cid === live.cid);
     const want = live.role === 'guest' ? 'guest' : me?.micReq ? 'waiting' : 'composer';
+    view.classList.toggle('is-guest', want === 'guest');
     if (want === bottomMode) { if (want === 'guest') paintGuestState(); return; }
     bottomMode = want;
     cancelAnimationFrame(meterRaf);
@@ -352,12 +353,13 @@ function buildListener(view, porch, ctx) {
     }
   }
   function paintGuestState() {
+    view.classList.toggle('is-guest', live.role === 'guest');
     const btn = view.querySelector('[data-act=selfmute]');
     if (!btn) return;
     const muted = live.guestVoice?.muted;
     btn.classList.toggle('off', !!muted);
     mount(btn, icon(muted ? 'micoff' : 'mic'));
-    if (live.mutedByHost) btn.disabled = true; else btn.disabled = false;
+    btn.classList.toggle('locked', !!live.mutedByHost);
     // Siempre a la vista: ¿me están oyendo o no?
     const as = view.querySelector('[data-el=airstate]');
     if (as) {
@@ -376,7 +378,7 @@ function buildListener(view, porch, ctx) {
       case 'mic': micRequestSheet(); break;
       case 'cancelmic': live.cancelMic(); break;
       case 'leavemic': live.leaveMic(); break;
-      case 'selfmute': if (!live.mutedByHost) { live.guestVoice?.setMuted(!live.guestVoice.muted); paintGuestState(); } break;
+      case 'selfmute': if (!live.mutedByHost) { live.guestVoice?.setMuted(!live.guestVoice.muted); live.send({ t: 'selfMute', on: !!live.guestVoice?.muted }); paintGuestState(); } else toast('El presentador te ha silenciado: solo él puede volver a abrirte el micro.'); break;
       case 'gfx': guestFxSheet(); break;
       case 'gshare': { let off = null; const sh = sheet(html`<h2 class="h2">Compartir pantalla</h2><div data-el="sc"></div>`, { onMount(a) { off = mountShareCard(a.el.querySelector('[data-el=sc]')); } }); sh.done.then(() => off?.()); break; }
       case 'share': shareUrl(`${location.origin}/porche/${porch.slug}`, porch.name); break;
@@ -601,7 +603,7 @@ function inviteSheet(porch) {
   const link = `${location.origin}/porche/${porch.slug}?i=${encodeURIComponent(live.inviteKey)}&micro=1`;
   sheet(html`
     <h2 class="h2">Invitar al micro</h2>
-    <p class="muted small">Manda este enlace a quien quieras en el programa (también sirve para los ensayos privados). Al abrirlo elige <b>Estoy a su lado</b> (está contigo) o <b>Estoy en otro sitio</b> (desde su casa, con cascos) y <b>entra directo al micro</b>, sin que tengas que darle paso. Si se le corta o cambia de app, vuelve a entrar solo. El enlace sirve para todo el programa y para los siguientes, hasta que lo cambies.</p>
+    <p class="muted small">Manda este enlace a quien quieras en el programa (también sirve para los ensayos privados). Al abrirlo elige <b>Estoy a su lado</b> (está contigo) o <b>Estoy en otro sitio</b> (desde su casa, con cascos) y te llega su petición: <b>tú le das paso</b> desde Voces. Puede salir y volver a pedir micro cuando quiera. El enlace sirve para todo el programa y para los siguientes, hasta que lo cambies.</p>
     <div class="card mono tiny ellip">${link}</div>
     <button class="btn yellow" data-a="share">${icon('share')} Enviar enlace</button>
     ${live.role === 'host' ? html`<button class="btn ghost" data-a="rotate">Cambiar enlace (anula el anterior)</button>` : ''}`, {
@@ -709,7 +711,8 @@ function buildBooth(view, porch, ctx) {
     const paintMute = () => {
       for (const b of panel.querySelectorAll('[data-mute]')) {
         const cid = b.dataset.mute;
-        const muted = cid === 'me' ? ctl.selfMuted() : live.people.find((p) => p.cid === cid)?.muted;
+        const pp = live.people.find((p) => p.cid === cid);
+        const muted = cid === 'me' ? ctl.selfMuted() : pp?.muted || pp?.selfMuted;
         b.classList.toggle('off', !!muted);
         mount(b, icon(muted ? 'micoff' : 'mic'));
       }
@@ -818,7 +821,7 @@ function buildBooth(view, porch, ctx) {
       ...(f.tab != null ? [{ id: 'tab', label: 'Pestaña', val: f.tab, def: 0.8, max: 1.6, kind: 'tab', bmute: 'tab' }] : []),
     ];
     // Silenciada = su botón lo dice (voz: silenciada por ti o por «Solo música»; línea: deslizador abajo del todo)
-    const muted = (st) => st.bmute ? (ctl.faders()[st.bmute] ?? 1) <= 0.001 : (st.mute === 'me' ? ctl.selfMuted() : !!live.people.find((x) => x.cid === st.mute)?.muted) || ctl.solo();
+    const muted = (st) => st.bmute ? (ctl.faders()[st.bmute] ?? 1) <= 0.001 : (st.mute === 'me' ? ctl.selfMuted() : !!(live.people.find((x) => x.cid === st.mute)?.muted || live.people.find((x) => x.cid === st.mute)?.selfMuted)) || ctl.solo();
     const SEG = 14;
     mount(panel, html`<div class="col gap">
       <div class="mesa">${strips.map((st) => html`
@@ -984,7 +987,10 @@ function buildBooth(view, porch, ctx) {
     }
     if ((b = t.closest('[data-mute]'))) {
       const cid = b.dataset.mute;
-      const muted = cid === 'me' ? ctl.selfMuted() : live.people.find((x) => x.cid === cid)?.muted;
+      const pp = live.people.find((x) => x.cid === cid);
+      // Si se ha cortado el micro él/ella, no le ponemos un bloqueo encima sin querer
+      if (cid !== 'me' && pp?.selfMuted && !pp?.muted) { toast(`${pp.name} se ha cortado el micro. Cuando lo abra, se le oirá.`); return; }
+      const muted = cid === 'me' ? ctl.selfMuted() : pp?.muted;
       ctl.muteVoice(cid, !muted);
       setTimeout(() => { header(); voicesPanel.paint?.(); if (tab === 'mesa') mesaPanel.sync?.(true); }, remote ? 900 : 60);
       return;

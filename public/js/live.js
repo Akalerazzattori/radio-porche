@@ -183,7 +183,7 @@ export const live = {
       case 'denied': toast('Ahora no puede darte paso. Prueba más tarde.'); emit('update'); break;
       case 'muted':
         if (m.cid && this.role === 'host') { this.mixer?.muteVoice(m.cid, m.on); emit('update'); }
-        else if (!m.cid) { this.mutedByHost = m.on; this.guestVoice?.setMuted(m.on); toast(m.on ? 'Te han silenciado el micro' : 'Ya puedes hablar'); emit('update'); }
+        else if (!m.cid) { this.mutedByHost = m.on; this.guestVoice?.setMuted(m.on); if (!m.on) this.send({ t: 'selfMute', on: false }); toast(m.on ? 'Te han silenciado el micro' : 'Ya puedes hablar'); emit('update'); }
         break;
       case 'kicked':
         toast(m.ban ? 'El presentador te ha sacado y bloqueado en este porche.' : 'El presentador te ha sacado de la sala.', 'bad');

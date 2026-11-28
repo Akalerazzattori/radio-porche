@@ -303,7 +303,10 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
 .msg.host { background: var(--panel); border-left: 3px solid var(--yellow); border-radius: 0 10px 10px 0; padding: 8px 10px; }
 .pinned { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--yellow); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; flex: none; }
 .c-yellow { color: var(--yellow); } .c-orange { color: var(--orange); } .c-teal { color: var(--teal); } .c-red { color: #ff6a55; } .c-cream { color: var(--sand); } .c-violet { color: var(--violet); }
-.reacts { position: absolute; right: 16px; bottom: 76px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.reacts { position: absolute; right: 16px; bottom: 76px; display: flex; flex-direction: column; gap: 8px; z-index: 2; pointer-events: none; }
+.reacts button { pointer-events: auto; }
+/* Con micro abierto, las reacciones tapaban el botón de silenciar: se esconden */
+.is-guest .reacts { display: none; }
 .reacts button { width: 38px; height: 38px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); font-size: 18px; display: grid; place-items: center; }
 .float-react { position: absolute; right: 30px; bottom: 120px; font-size: 28px; animation: up 2s ease-out forwards; pointer-events: none; z-index: 3; }
 @keyframes up { to { transform: translateY(-220px) translateX(calc(var(--dx, 0) * 1px)); opacity: 0; } }
@@ -915,3 +918,5 @@ button.avatar-edit { padding: 0; background: none; border: 0; }
 
 /* Pre-escucha: los cascos del sonido que suena solo para ti se encienden */
 .pad.previewing .cue { background: var(--violet); color: var(--ink); border-color: var(--ink); }
+
+.mic-btn.locked { opacity: .55; }
