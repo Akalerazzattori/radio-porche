@@ -97,6 +97,10 @@ function roleSheet() {
   });
 }
 
+/** Botón-interruptor compacto (icono + palabra), en fila con otros: menos scroll en el aire.
+ *  Es un checkbox escondido dentro de un label, así los manejadores de siempre siguen valiendo. */
+const tgl = (act, on, ic, label) => html`<label class="tgl"><input type="checkbox" data-act="${act}" ${on ? 'checked' : ''}>${icon(ic)}<span>${label}</span></label>`;
+
 /** Barra del aparato: desde dónde se emite + interruptores Micro / Escuchar de ESTE aparato. */
 function roleBadge() {
   const k = live.kind;
@@ -107,11 +111,18 @@ function roleBadge() {
     <div class="emit-line"><span class="dot ${offline ? 'off' : ''}"></span><span class="grow">Emite desde <b>${where}</b>${offline ? ' · desconectado' : ''}</span>
       ${host ? html`<button class="link-btn" data-act="role">Cambiar</button>` : html`<button class="link-btn" data-act="takestudio">Emitir desde aquí</button>`}
       <button class="info-btn sm" data-act="roleinfo" aria-label="Cómo funciona">i</button></div>
-    <div class="dev-toggles">
-      <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="michere" ${live.micHere() ? 'checked' : ''}><span></span></span> Micro aquí</label>
-      <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="listenhere" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar en este aparato</label>
-    </div>
+    ${live.myOtherDevices().length || !host ? html`<div class="tgl-row">${tgl('michere', live.micHere(), 'mic', 'Micro aquí')}${tgl('listenhere', live.listenHere(), 'volume', 'Escuchar aquí')}</div>` : ''}
   </div>`;
+}
+
+function audioInfoSheet() {
+  sheet(html`
+    <h2 class="h2">Qué oyes y qué sale</h2>
+    <p><b>Llevo cascos</b>: dilo si llevas. Sin cascos, este aparato no suena para que el micro no recoja el altavoz (acople).</p>
+    <p><b>Escuchar todo</b>: oyes la emisión en este aparato (música, efectos y a los demás).</p>
+    <p><b>Oír mi voz</b>: además te oyes a ti en los cascos. Con Bluetooth llega con unas décimas de retraso; con cable, al instante.</p>
+    <p><b>Micro</b>: si lo cortas, dejas de salir en antena, pero sigues oyendo a los demás.</p>
+    <button class="btn yellow big" data-close="ok">Entendido</button>`);
 }
 
 function roleInfoSheet() {
@@ -336,14 +347,11 @@ function buildListener(view, porch, ctx) {
         <div data-el="airstate"></div>
         ${raw(meterHtml())}
         ${vs.tpl}
-        <div class="row gap">
-          <div class="col gap-s grow">
-            <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="glisten" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar en este aparato <span class="muted tiny">(todo: música y los demás)</span></label>
-            <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="monitor" ${live.guestVoice?.monitorOn ? 'checked' : ''}><span></span></span> Oír mi voz <span class="muted tiny">(en tus cascos)</span></label>
-          </div>
-          <button class="mic-btn" data-act="selfmute" aria-label="Silenciarme">${icon('mic')}</button>
+        <div class="tgl-row">
+          ${tgl('glisten', live.listenHere(), 'volume', 'Escuchar todo')}${tgl('monitor', !!live.guestVoice?.monitorOn, 'ear', 'Oír mi voz')}
+          ${live.isOwner ? '' : html`<button class="tgl" data-act="gfx" type="button">${icon('bolt')}<span>Efectos</span></button>`}<button class="tgl" data-act="gshare" type="button">${icon('tab')}<span>Pantalla</span></button>
+          <button class="tgl mic-btn" data-act="selfmute" type="button" aria-label="Silenciarme">${icon('mic')}<span>Micro</span></button>
         </div>
-        <div class="row gap">${live.isOwner ? '' : html`<button class="btn ghost grow" data-act="gfx">${icon('bolt')} Efectos</button>`}<button class="btn ghost grow" data-act="gshare">${icon('tab')} Compartir pantalla</button></div>
         <div class="composer"><input class="input" maxlength="${LIMITS.CHAT_MAX}" placeholder="Escribe al porche…" aria-label="Mensaje"></div>
       </div>`);
       vs.bind(b);
@@ -361,7 +369,7 @@ function buildListener(view, porch, ctx) {
     if (!btn) return;
     const muted = live.guestVoice?.muted;
     btn.classList.toggle('off', !!muted);
-    mount(btn, icon(muted ? 'micoff' : 'mic'));
+    mount(btn, html`${icon(muted ? 'micoff' : 'mic')}<span>${muted ? 'Cortado' : 'Micro'}</span>`);
     btn.classList.toggle('locked', !!live.mutedByHost);
     // Siempre a la vista: ¿me están oyendo o no?
     const as = view.querySelector('[data-el=airstate]');
@@ -432,8 +440,7 @@ function buildGreenRoom(view, porch, ctx) {
           <div data-el="voice"></div>
           <button class="btn yellow pulse-hint full" data-act="startmic">${icon('mic')} Probar micro</button>
           <div class="row gap two">
-            <label class="row gap-s small grow"><span class="switch"><input type="checkbox" data-act="monitor" ${headphones && localStorage.getItem('rp_oirme') !== '0' ? 'checked' : ''}><span></span></span> Oír mi voz</label>
-            <label class="row gap-s small grow"><span class="switch"><input type="checkbox" data-act="hp" ${headphones ? 'checked' : ''}><span></span></span> Llevo cascos</label>
+            ${tgl('hp', headphones, 'hp', 'Llevo cascos')}${tgl('monitor', headphones && localStorage.getItem('rp_oirme') !== '0', 'ear', 'Oír mi voz')}
           </div>
           <div class="muted tiny">«Oír mi voz»: te oyes a ti en tus cascos. Con Bluetooth llega con unas décimas de retraso; con cascos de cable, al instante.</div>
         </div>`}
@@ -691,13 +698,7 @@ function buildBooth(view, porch, ctx) {
     const hp = localStorage.getItem('rp_hp') !== '0';
     mount(panel, html`<div class="list">
       ${remote ? '' : html`<div class="card col gap-s">
-        <b>Tu micro y tus cascos</b>
-        <div class="row gap wrap">
-          <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="hp" ${hp ? 'checked' : ''}><span></span></span> Llevo cascos</label>
-          <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="listenhere" ${live.listenHere() ? 'checked' : ''}><span></span></span> Escuchar en este aparato</label>
-          <label class="row gap-s small"><span class="switch"><input type="checkbox" data-act="monitor" ${live.voice?.monitorOn ? 'checked' : ''}><span></span></span> Oír mi voz</label>
-        </div>
-        <div class="muted tiny"><b>Escuchar en este aparato</b>: oyes todo (música, efectos y a los demás). <b>Oír mi voz</b>: te oyes a ti en los cascos. Van por separado, y si te silencias sigues oyendo a los demás. Sin cascos, deja «Escuchar en este aparato» apagado: si suena por el altavoz, el micro lo recoge y se acopla. Con gente alrededor, usa siempre cascos.</div>
+        <div class="tgl-row">${tgl('hp', hp, 'hp', 'Llevo cascos')}${tgl('listenhere', live.listenHere(), 'volume', 'Escuchar todo')}${tgl('monitor', !!live.voice?.monitorOn, 'ear', 'Oír mi voz')}<button class="tgl" data-act="audioinfo" type="button">${icon('info')}<span>Qué es</span></button></div>
         <div data-el="vsel"></div>
       </div>`}
       ${rows.map((g) => html`
@@ -965,6 +966,7 @@ function buildBooth(view, porch, ctx) {
   const busBefore = {};
   view.addEventListener('click', async (e) => {
     const t = e.target;
+    if (t.closest('[data-act=audioinfo]')) return audioInfoSheet();
     let b;
     if ((b = t.closest('[data-tab]'))) return showTab(b.dataset.tab);
     if ((b = t.closest('[data-grant]'))) return live.send({ t: 'grant', cid: b.dataset.grant });

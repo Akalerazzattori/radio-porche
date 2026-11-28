@@ -920,3 +920,21 @@ button.avatar-edit { padding: 0; background: none; border: 0; }
 .pad.previewing .cue { background: var(--violet); color: var(--ink); border-color: var(--ink); }
 
 .mic-btn.locked { opacity: .55; }
+
+/* Fila de botones-interruptor (icono + palabra): todo a mano sin scroll */
+.tgl-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tgl { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--panel2); color: var(--text); font: 600 11px/1.1 var(--title, inherit); text-align: center; cursor: pointer; width: auto; height: auto; }
+.tgl input { position: absolute; opacity: 0; pointer-events: none; }
+.tgl svg { width: 20px; height: 20px; }
+.tgl:has(input:checked) { background: var(--yellow); color: var(--ink); border-color: var(--ink); }
+.tgl.mic-btn { background: var(--yellow); color: var(--ink); border-color: var(--ink); }
+.tgl.mic-btn.off { background: var(--red); color: var(--cream); border-color: var(--red); }
+/* Invitado: aviso EN ANTENA en una línea y sin la frase de la voz */
+.mic-panel .air-state { flex-direction: row; align-items: baseline; gap: 8px; padding: 6px 10px; }
+.mic-panel [data-el=vdesc] { display: none; }
+.dev-bar .tgl-row { margin-top: 6px; }
+.list [data-el=vdesc] { display: none; }
+/* Con micro abierto, la portada se queda en una franja: más sitio para el chat */
+.is-guest .live-cover { height: 64px; border-radius: 14px; }
+.is-guest .live-cover .ttl { font-size: 22px; margin-top: 2px; }
+.is-guest .live-cover .inner { bottom: 8px; }
