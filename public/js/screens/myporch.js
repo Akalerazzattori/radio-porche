@@ -95,13 +95,13 @@ export async function render(view, _p, { go }) {
             </div>
           </div>
           <div class="prog seekable" data-prog="${r.id}"><i></i></div>
-          <div class="rec-foot"><span class="m mono" data-time="${r.id}">0:00 / ${fmtTime(r.duration)}</span>${r.duration < minPublishSec(r) ? html`<span class="m orange-t">Para publicar: mínimo ${r.clipOf ? '20 s' : LIMITS.MIN_PUBLISH_MIN + ' min'}</span>` : ''}</div>
+          <div class="rec-foot"><span class="m mono" data-time="${r.id}">0:00 / ${fmtTime(r.duration)}</span>${r.backup ? html`<span class="m orange-t">Copia de seguridad de tu voz: no se publica</span>` : r.duration < minPublishSec(r) ? html`<span class="m orange-t">Para publicar: mínimo ${r.clipOf ? '20 s' : LIMITS.MIN_PUBLISH_MIN + ' min'}</span>` : ''}</div>
           <div class="rec-actions">
             <button class="ra" data-del="${r.id}">${icon('trash')}<span>Borrar</span></button>
             <button class="ra" data-send="${r.id}">${icon(OTHER === 'ordenador' ? 'laptop' : 'phone')}<span>${OTHER === 'ordenador' ? 'Ordenador' : 'Móvil'}</span></button>
-            <a class="ra" href="/editor/${r.id}">${icon('scissors')}<span>Recortar</span></a>
+            ${r.backup ? '' : html`<a class="ra" href="/editor/${r.id}">${icon('scissors')}<span>Recortar</span></a>`}
             <button class="ra ${shared(r) ? 'on' : ''}" data-share="${r.id}">${icon('share')}<span>${shared(r) ? 'Compartida' : 'Compartir'}</span></button>
-            ${r.duration >= minPublishSec(r) ? html`<a class="ra pub" href="/editor/${r.id}?publicar=1">${icon('upload')}<span>Publicar</span></a>` : html`<button class="ra pub off" data-whypub="${r.clipOf ? 'clip' : 'rec'}">${icon('upload')}<span>Publicar</span></button>`}
+            ${r.backup ? '' : r.duration >= minPublishSec(r) ? html`<a class="ra pub" href="/editor/${r.id}?publicar=1">${icon('upload')}<span>Publicar</span></a>` : html`<button class="ra pub off" data-whypub="${r.clipOf ? 'clip' : 'rec'}">${icon('upload')}<span>Publicar</span></button>`}
           </div>
         </div>`) : ''}
     </div>`);

@@ -57,7 +57,7 @@ export class Room extends DurableObject {
   publicState() {
     const s = this.state;
     const h = this.host();
-    return { live: s.live, mode: s.mode, title: s.title, since: s.since, pinned: s.pinned, paused: s.paused, solo: !!s.solo, pausedAt: s.pausedAt || 0, pausedTotal: s.pausedTotal || 0, rec: s.rec, part: s.part, studio: s.studio, hostOnline: !!h, studioKind: h ? this.att(h).kind || 'móvil' : '' };
+    return { live: s.live, mode: s.mode, title: s.title, programId: s.programId || '', since: s.since, pinned: s.pinned, paused: s.paused, solo: !!s.solo, pausedAt: s.pausedAt || 0, pausedTotal: s.pausedTotal || 0, rec: s.rec, part: s.part, studio: s.studio, hostOnline: !!h, studioKind: h ? this.att(h).kind || 'móvil' : '' };
   }
   counts() {
     let listeners = 0, mics = 0;

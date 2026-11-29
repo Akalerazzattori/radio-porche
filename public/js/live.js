@@ -139,7 +139,7 @@ export const live = {
         break;
       case 'info': toast(m.msg); break;
       case 'people': this.people = m.people; this.counts = { listeners: m.listeners, mics: m.mics }; for (const p of m.people) if (p.owner && p.cid !== this.cid) markUsed(p.kind); this.guardEcho(); emit('update'); break;
-      case 'state': this.state = m.state; emit('update'); break;
+      case 'state': this.state = m.state; this.syncVoiceBackup(); emit('update'); break;
       case 'rundown': this.run = m.run ? { ...m.run, skew: (m.sv || Date.now()) - Date.now() } : null; emit('update'); break;
       case 'chat': this.chat.push(m.m); if (this.chat.length > 200) this.chat.shift(); emit('chat', m.m); break;
       case 'react': emit('react', m.e); break;
@@ -191,7 +191,7 @@ export const live = {
         this.closedByUser = true; this.teardownClient(); emit('update');
         break;
       case 'ended':
-        this.state = m.state; this.run = null;
+        this.state = m.state; this.run = null; this.stopVoiceBackup();
         if (this.role === 'guest') this.leaveMic(true);
         toast(m.msg);
         emit('update'); emit('ended');
@@ -256,6 +256,7 @@ export const live = {
   teardownClient() {
     this.peer?.close(); this.peer = null;
     if (this.audio) { this.audio.srcObject = null; this.audio = null; }
+    this.stopVoiceBackup();
     this.guestVoice?.stop(); this.guestVoice = null;
   },
   requestMic(mode, hp) { this.guestHp = hp; this.send({ t: 'micReq', mode, hp }); },
@@ -270,6 +271,7 @@ export const live = {
       if (fx) v.setEffect(fx);
       this.guestVoice = v;
       this.role = 'guest';
+      this.syncVoiceBackup();
       this.peer.close();
       this.peer.setMic(v.track);
       this.want();
@@ -283,6 +285,7 @@ export const live = {
     emit('update');
   },
   leaveMic(silent = false) {
+    this.stopVoiceBackup();
     this.guestVoice?.stop(); this.guestVoice = null;
     if (!silent) this.send({ t: 'leaveMic' });
     this.role = 'listener'; this.guestMode = ''; this.mutedByHost = false;
@@ -514,6 +517,56 @@ export const live = {
     this.mixer?.stopMusic();
     keepAwake(false);
     return saved;
+  },
+
+  // ---------- copia de seguridad de la propia voz (quien tiene micro, mientras se graba)
+  // Se queda en este aparato, en Pendientes. Si la emisión falla o se corta, cada uno conserva su voz.
+  syncVoiceBackup() {
+    const want = this.role === 'guest' && !!this.guestVoice?.track && this.state.live && this.state.rec;
+    const b = this.voiceRec;
+    if (want && !b) {
+      try {
+        const mime = recorderMime();
+        const mr = new MediaRecorder(new MediaStream([this.guestVoice.track]), mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined);
+        const chunks = [];
+        mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        mr.start(5000);
+        const r = { id: uid(), created: Date.now(), start: Date.now(), mr, chunks, mime: (mime || 'audio/webm').split(';')[0], part: this.state.part || 1, pausedMs: 0, pausedAt: 0 };
+        r.saveIv = setInterval(() => this.saveVoiceBackup(r, true), 30_000);
+        this.voiceRec = r;
+      } catch {}
+      return;
+    }
+    if (!want && b) { this.stopVoiceBackup(); return; }
+    if (b) { // en pausa de la emisión: la copia también espera
+      const paused = !!this.state.paused;
+      try {
+        if (paused && b.mr.state === 'recording') { b.mr.pause(); b.pausedAt = Date.now(); }
+        else if (!paused && b.mr.state === 'paused') { b.mr.resume(); b.pausedMs += Date.now() - b.pausedAt; b.pausedAt = 0; }
+      } catch {}
+    }
+  },
+  voiceItem(r, extra = {}) {
+    const dur = (Date.now() - r.start - r.pausedMs - (r.pausedAt ? Date.now() - r.pausedAt : 0)) / 1000;
+    return {
+      id: r.id, kind: 'draft', backup: true, created: r.created, title: `Copia de mi voz · ${this.porch?.name || 'emisión'}`, description: '', part: r.part, series: '',
+      duration: dur, mime: r.mime, blob: new Blob(r.chunks, { type: r.mime }), scene: this.porch?.scene || 1, porchName: this.porch?.name || '', chapters: [], programId: this.state.programId || '', ...extra,
+    };
+  },
+  async saveVoiceBackup(r, partial) {
+    if (this.voiceRec !== r || !r.chunks.length) return;
+    try { await db.put('recordings', this.voiceItem(r, { partial: !!partial })); } catch {}
+  },
+  async stopVoiceBackup() {
+    const r = this.voiceRec;
+    if (!r) return;
+    this.voiceRec = null;
+    clearInterval(r.saveIv);
+    const done = new Promise((res) => (r.mr.onstop = res));
+    try { r.mr.stop(); } catch {}
+    await Promise.race([done, new Promise((res) => setTimeout(res, 3000))]);
+    if (!r.chunks.length) { try { await db.del('recordings', r.id); } catch {} return; }
+    try { await db.put('recordings', this.voiceItem(r)); toast('Tu voz se ha guardado en Pendientes (copia de seguridad)', 'good'); } catch {}
   },
 
   // ---------- grabación (troceada en partes de 40 min)

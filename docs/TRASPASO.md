@@ -87,3 +87,7 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 - El plan se guarda **en el aparato del anfitrión, por programa** (`rp_plan_<programId>`, con notas). Al salir al aire se manda al Room **solo nombre y minutos** (`golive.run`); el Room guarda `state.run = {blocks,i,t0,p0}` y lo reparte con mensajes `rundown` **solo a quien no es oyente** (welcome, granted, youAreStudio, cambios). Las notas nunca salen del aparato. `rundown {i}` (solo host) cambia de bloque; el tiempo del bloque no cuenta las pausas (`p0` = pausa acumulada al empezarlo). Se borra en `endLive`.
 - Invitados con micro (vista `buildListener`): tira del guion (solo lectura) + reloj de emisión junto al chip «En directo». Oyentes: nada.
 - Antes de salir al aire: botón «Guion · N bloques · M min» bajo el título. SW rp-v56.
+
+## Copia de seguridad de cada voz (29-nov, 5)
+- Quien tiene micro (invitado) graba su propia voz en su aparato mientras la emisión está en modo grabación (`live.syncVoiceBackup`, disparado por `state`/granted/leaveMic/ended). Se guarda cada 30 s (parcial) y al terminar en **Pendientes** como «Copia de mi voz · <porche>» (`backup: true`): sin Recortar ni Publicar, con Borrar / Pasar al otro aparato / Compartir en privado. Respeta la pausa de la emisión. `publicState` ahora incluye `programId`.
+- Límite conocido: el invitado ve la copia en Mi porche → Programas (necesita tener porche). Siguiente paso posible: subida automática al anfitrión. La voz del anfitrión ya va en su grabación de la mezcla. SW rp-v57.
