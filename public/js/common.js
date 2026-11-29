@@ -46,7 +46,7 @@ const legalLinks = html`<a href="/legal/condiciones" data-close="">Condiciones</
 
 /** Primera visita sin cuenta: hay que crearla, entrar con Google o vincular un porche que ya tienes. */
 export async function welcomeOnce() {
-  if (!session.token) {
+  if (!session.token && !location.pathname.startsWith('/admin')) { // el panel de admin va con su clave, sin cuenta
     while (!session.token) {
       const r = await requireIdentity('', { mandatory: true });
       if (r === 'recover' && !session.token) await recoverSheet();
@@ -86,7 +86,7 @@ export async function requireIdentity(reason = '', { mandatory = false } = {}) {
   if (cfg.pausePorches) toast('Ahora mismo no se pueden abrir porches nuevos, pero puedes entrar para escuchar y comentar.');
   let getToken = () => '';
   const s = sheet(html`
-    ${mandatory ? html`<img class="welcome-logo" src="/img/logo-v3.webp" alt="Radio Porche" width="300" height="104"><p class="center b">Radios de barrio en directo. Crea tu cuenta para escuchar, comentar y emitir.</p>` : html`<h2 class="h2">Entra en Radio Porche</h2>`}
+    ${mandatory ? html`<img class="welcome-logo" src="/img/logo-v3.webp" alt="Radio Porche" width="300" height="104"><p class="center b">Radios de barrio en directo. Crea tu cuenta para escuchar, comentar y emitir.</p><p class="center small"><b>¿Ya tienes cuenta?</b> Entra con Google o con «Ya tengo porche en otro aparato». No crees otra: tendrías dos.</p>` : html`<h2 class="h2">Entra en Radio Porche</h2>`}
     ${reason ? html`<p class="muted small">${reason}</p>` : ''}
     <div class="g-wrap hidden" data-el="gwrap"><div class="gbtn" data-el="gbtn"></div><p class="muted tiny center">Con Google entras igual en todos tus aparatos, sin códigos.</p><div class="or-sep"><span>o solo con tu nombre</span></div></div>
     <label class="field">Tu nombre

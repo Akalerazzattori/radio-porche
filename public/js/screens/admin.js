@@ -49,7 +49,7 @@ export async function render(view, _p, { go }) {
   let tab = 'reportes', data;
   mount(view, html`<section class="screen">
     <div class="top"><div><h1 class="h1">Admin</h1><div class="sub" data-el="sum"></div></div><button class="icon-btn" data-x>${icon('close')}</button></div>
-    <div class="seg"><button data-tab="reportes">Reportes</button><button data-tab="podcasts">Podcasts</button><button data-tab="biblioteca">Biblioteca</button><button data-tab="ajustes">Ajustes</button></div>
+    <div class="seg"><button data-tab="reportes">Reportes</button><button data-tab="cuentas">Cuentas</button><button data-tab="podcasts">Podcasts</button><button data-tab="biblioteca">Biblioteca</button><button data-tab="ajustes">Ajustes</button></div>
     <div class="fill scroll" data-el="panel"></div>
   </section>`);
   const panel = view.querySelector('[data-el=panel]');
@@ -66,6 +66,7 @@ export async function render(view, _p, { go }) {
   const act = async (body) => { try { await call('/api/admin/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); toast('Hecho', 'good'); await load(); show(tab); } catch (e) { toast(e.message, 'bad'); } };
 
   function show(t) {
+    panel.onclick = null; // cada pestaña pone el suyo
     tab = t;
     view.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     if (t === 'reportes') {
@@ -86,6 +87,32 @@ export async function render(view, _p, { go }) {
         </div>`) : html`<p class="muted center">No hay reportes pendientes. 🎉</p>`}
         ${data.blocked.length ? html`<div class="h3 mt">Dispositivos bloqueados</div>${data.blocked.map((b) => html`<div class="row between card tight"><span>${b.name}</span><button class="btn sm ghost" data-a="unblock" data-o="${b.device_id}">Desbloquear</button></div>`)}` : ''}
       </div>`);
+    }
+    if (t === 'cuentas') {
+      // Todas las cuentas. Las repetidas (mismo nombre) salen juntas; «Google» = entra con Google en todos sus aparatos.
+      const paint = async () => {
+        const r = await call('/api/admin/accounts');
+        const names = {};
+        // Parecidas = mismas 4 primeras letras (Carol / Carolina, Gerard / Gerard Font). Es solo una pista.
+        const key = (n) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().slice(0, 4);
+        for (const a of r.accounts) { const k = key(a.name); names[k] = (names[k] || 0) + 1; }
+        mount(panel, html`<div class="col gap">
+          <p class="muted small">Las que tienen <b>Google</b> son las buenas: la persona entra con su cuenta en cualquier aparato. Las marcadas como <b>repetida</b> se parecen a otra (p. ej. Carol y Carolina): si no tienen Google ni contenido, se pueden borrar sin perder nada.</p>
+          <div class="list">${r.accounts.map((a) => {
+            const dup = names[key(a.name)] > 1;
+            return html`<div class="card tight row gap"><div class="grow"><div class="b ellip">${a.name} ${a.google ? html`<span class="chip small">Google</span>` : ''} ${dup ? html`<span class="chip small red">repetida</span>` : ''}</div>
+              <div class="muted tiny">${a.porch || 'sin porche'} · ${a.programs} programas · ${a.podcasts} episodios · desde ${fmtDateLong(a.created)}</div></div>
+              <button class="btn sm red" data-delacc="${a.id}" data-name="${a.name}" data-c="${a.programs + a.podcasts}">Borrar</button></div>`;
+          })}</div></div>`);
+      };
+      panel.onclick = async (e) => {
+        const b = e.target.closest('[data-delacc]');
+        if (!b) return;
+        const extra = Number(b.dataset.c) ? ` Tiene ${b.dataset.c} programas o episodios: también se borran.` : '';
+        if (!(await confirmSheet(`¿Borrar la cuenta de ${b.dataset.name}?`, `Se borran su porche, sus programas y episodios y su usuario.${extra} No se puede deshacer.`, { ok: 'Borrar cuenta', cancel: 'Cancelar' }))) return;
+        try { await call('/api/admin/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'delete-account', device: b.dataset.delacc }) }); toast('Cuenta borrada', 'good'); paint(); } catch (err) { toast(err.message, 'bad'); }
+      };
+      paint();
     }
     if (t === 'podcasts') {
       mount(panel, html`<div class="col gap"><input class="input" placeholder="Buscar por título…" data-el="q"><div class="list" data-el="res"></div></div>`);

@@ -455,6 +455,10 @@ export class Hub extends DurableObject {
           if (!ident) { this.run('DELETE FROM google_links WHERE gh=?', gh); }
           else {
             if (ident.blocked) return err(403, 'Esta cuenta está bloqueada.');
+            // ¿Venías con una cuenta creada por error en este aparato (sin Google, sin programas ni episodios)? Se quita:
+            // así no quedan cuentas repetidas de la misma persona.
+            const cur = await this.auth(req);
+            if (cur && cur.device_id !== ident.device_id && this.isThrowaway(cur.device_id)) this.deleteAll(cur.device_id);
             const porch = this.one('SELECT * FROM porches WHERE owner=?', ident.device_id);
             return json({ token: await this.signToken(ident.device_id, ident.tv), deviceId: ident.device_id, name: ident.name, avatar: ident.avatar || 0, porch: this.porchPublic(porch, ident.device_id) });
           }
@@ -1110,6 +1114,12 @@ export class Hub extends DurableObject {
     };
   }
 
+  /** Cuenta sin Google, sin programas ni episodios: se puede quitar sin perder nada. */
+  isThrowaway(dev) {
+    return !this.one('SELECT 1 AS x FROM google_links WHERE device_id=?', dev)
+      && !this.one('SELECT 1 AS x FROM podcasts WHERE owner=? LIMIT 1', dev)
+      && !this.one('SELECT 1 AS x FROM programs WHERE owner=? LIMIT 1', dev);
+  }
   deleteAll(me) {
     this.run('DELETE FROM google_links WHERE device_id=?', me);
     for (const r of this.all('SELECT id FROM podcasts WHERE owner=?', me)) this.deletePodcast(r.id);
@@ -1249,6 +1259,15 @@ export class Hub extends DurableObject {
         audit: this.all('SELECT ts, action, detail FROM audit ORDER BY id DESC LIMIT 100'),
       });
     }
+    if (p === '/api/admin/accounts' && m === 'GET') {
+      const rows = this.all(`SELECT i.device_id AS id, i.name, i.created, i.blocked,
+          (SELECT 1 FROM google_links g WHERE g.device_id=i.device_id) AS google,
+          (SELECT name FROM porches WHERE owner=i.device_id) AS porch,
+          (SELECT COUNT(*) FROM programs WHERE owner=i.device_id) AS programs,
+          (SELECT COUNT(*) FROM podcasts WHERE owner=i.device_id) AS podcasts
+        FROM identities i ORDER BY lower(i.name), i.created LIMIT 1000`);
+      return json({ accounts: rows.map((r) => ({ ...r, google: !!r.google, blocked: !!r.blocked })) });
+    }
     if (p === '/api/admin/podcasts' && m === 'GET') {
       const q = cleanText(url.searchParams.get('q') || '', 60);
       const rows = this.all(
@@ -1277,6 +1296,14 @@ export class Hub extends DurableObject {
           else return err(400, 'Solo podcasts o comentarios');
           this.run('UPDATE reports SET resolved=1 WHERE kind=? AND obj=?', kind, obj);
           break;
+        case 'delete-account': { // borrar una cuenta entera (p. ej. repetida): porche, programas, episodios e identidad
+          const dev = String(b.device || b.id || '');
+          if (!this.one('SELECT 1 AS x FROM identities WHERE device_id=?', dev)) return err(404, 'Esa cuenta ya no existe');
+          const nm = this.one('SELECT name FROM identities WHERE device_id=?', dev)?.name || '';
+          this.deleteAll(dev);
+          this.audit('delete-account', nm);
+          return json({ ok: true });
+        }
         case 'block': case 'unblock':
           this.run('UPDATE identities SET blocked=? WHERE device_id=?', a === 'block' ? 1 : 0, obj);
           if (a === 'block') for (const r of this.all('SELECT id FROM podcasts WHERE owner=?', obj)) this.setHidden('podcast', r.id, 1);

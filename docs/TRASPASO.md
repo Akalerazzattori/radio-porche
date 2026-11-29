@@ -51,6 +51,8 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 
 - Publicar va en segundo plano («Seguir usando la app» → pastilla con %), con progreso real de subida (`apiUpload`). Render está en **Oregón**: cambiar de región obliga a recrear el servicio y la dirección .onrender.com podría cambiar; de momento se deja.
 
+- **Cuentas (29‑nov):** Admin → «Cuentas» lista todas (Google, porche, programas, episodios; marca «repetida» si las 4 primeras letras coinciden) y deja borrar una entera (`delete-account`). Al entrar con Google, si en ese aparato había una cuenta sin Google y sin contenido, se borra sola (`isThrowaway`). El panel /admin no pide crear cuenta.
+
 ## Pendiente / por verificar con Marc
 1. **Entrar con Google**: ya funciona (28‑nov el cordobés unió su usuario). Queda comprobar que la app está «En producción» en Google Cloud. ID `319749056185-fb23eiek427qih4guvsm649d3of53pjd.apps.googleusercontent.com`; debe pegarlo en Admin → Ajustes (su enlace de admin le daba «no válida»: usar el secreto `ADMIN_KEY` si hace falta) y publicar la app en Google Cloud («Público» → En producción). Luego Perfil → unir con Google.
 2. Probar en real (prueba 28‑nov hecha: arreglados publicar, pausa, voces, mesa, pre-escucha): grabación con pausa/bloqueo/relevo, compartir pantalla, efectos de invitados, pre-escucha, mesa sincronizada, enlace privado con portada en WhatsApp.
