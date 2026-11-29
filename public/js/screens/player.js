@@ -4,7 +4,7 @@ import { api, session } from '../api.js';
 import { db, uid } from '../db.js';
 import { LIMITS } from '../config.js';
 import { html, mount, icon, fmtTime, fmtDur, fmtDate, toast, sheet, setPct, esc } from '../util.js';
-import { podcastCover, requireIdentity, reportSheet, shareUrl, nameColor, isBlocked } from '../common.js';
+import { podcastCover, podcastPhoto, epKicker, requireIdentity, reportSheet, shareUrl, nameColor, isBlocked } from '../common.js';
 
 const RATES = [1, 1.2, 1.5, 2];
 const PIN_COLORS = ['#f47a1f', '#1fb5a8', '#c7b2ff', '#ffc72c', '#ff8a7a'];
@@ -41,6 +41,7 @@ export const player = {
         localStorage.setItem('rp_recent', JSON.stringify(rec.slice(0, 15)));
       } catch {}
     }
+    else this.p = { ...this.p, ...p };
     if (autoplay) { try { await a.play(); } catch { toast('Toca play para escuchar'); } }
     this.emit();
   },
@@ -117,10 +118,10 @@ export async function render(view, [id], { back, go }) {
         <button class="icon-btn" data-act="more" aria-label="Más">${icon('more')}</button>
       </div>
       ${p.hidden ? html`<div class="banner red">Este podcast está oculto por reportes y solo lo ves tú.</div>` : ''}
-      <div class="cover-big"><img src="${podcastCover(p)}" alt="Portada de ${p.title}"></div>
+      <div class="cover-big">${p.hasPhoto ? html`<div class="epart"><img src="${podcastPhoto(p)}" alt="Portada de ${p.title}"><div class="epart-date">${fmtDate(p.created)}</div><div class="epart-txt">${epKicker(p) ? html`<span class="epart-k">${epKicker(p)}</span>` : ''}<div class="epart-t">${p.title}</div></div></div>` : html`<img src="${podcastCover(p)}" alt="Portada de ${p.title}">`}</div>
       <div class="row between gap">
         <div class="grow">
-          <div class="b ellip" data-el="title">${p.title}</div>
+          <div class="b marq" data-el="title">${p.title}</div>
           ${p.programId ? html`<a class="small yellow-t b" href="/programa/${p.programId}">${p.programName}${p.episode ? ` · Episodio ${p.episode}` : ''}</a><br>` : ''}
           <a class="muted small" href="/porche/${p.porchSlug}">${p.porchName}</a><span class="muted small"> · ${fmtDur(p.duration)} · ${fmtDate(p.created)}</span>
         </div>

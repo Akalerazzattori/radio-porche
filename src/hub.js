@@ -92,6 +92,8 @@ export class Hub extends DurableObject {
     // Dónde está el audio: '' = aquí (Hub), 'lk' = en el espacio de su dueño (Locker). Así el Hub no se llena.
     if (!pc.includes('store')) this.sql.exec("ALTER TABLE podcasts ADD COLUMN store TEXT NOT NULL DEFAULT ''");
     if (!pc.includes('cover_v')) this.sql.exec('ALTER TABLE podcasts ADD COLUMN cover_v INTEGER NOT NULL DEFAULT 0');
+    // Foto limpia (sin texto) de cada episodio: así el título se dibuja encima en la app y siempre está al día
+    if (!pc.includes('has_photo')) this.sql.exec('ALTER TABLE podcasts ADD COLUMN has_photo INTEGER NOT NULL DEFAULT 0');
     this.sql.exec('CREATE TABLE IF NOT EXISTS google_links (gh TEXT PRIMARY KEY, device_id TEXT NOT NULL, created INTEGER NOT NULL)');
   }
 
@@ -269,7 +271,7 @@ export class Hub extends DurableObject {
     const o = {
       id: r.id, porchId: r.porch_id, porchName: porch ? porch.name : '', porchSlug: porch ? porch.slug : '',
       title: r.title, description: r.description, chapters: JSON.parse(r.chapters || '[]'),
-      created: r.created, duration: r.duration, bytes: r.bytes, mime: r.mime, hasCover: !!r.cover_mime, coverV: r.cover_v || 0, scene: r.scene,
+      created: r.created, duration: r.duration, bytes: r.bytes, mime: r.mime, hasCover: !!r.cover_mime, hasPhoto: !!r.has_photo, coverV: r.cover_v || 0, scene: r.scene,
       part: r.part, prevId: r.prev_id, series: r.series, listens: r.listens, likes: r.likes, comments: r.comments,
       hidden: !!r.hidden, owner: r.owner, programId: r.program_id || '', episode: r.episode || 0, subtitle: r.subtitle || '', category: r.category || '',
     };
@@ -584,6 +586,12 @@ export class Hub extends DurableObject {
         const d = this.getChunk(r.id, 'c', 0);
         return new Response(d, { headers: { 'content-type': r.cover_mime, 'cache-control': 'public, max-age=86400' } });
       }
+      if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/photo$/.exec(p)) && m === 'GET') {
+        const r = this.one('SELECT id, has_photo FROM podcasts WHERE id=?', mm[1]);
+        const d = r && r.has_photo ? this.getChunk(r.id, 'k', 0) : null;
+        if (!d) return err(404, 'Sin foto');
+        return new Response(d, { headers: { 'content-type': sniffImage(d) || 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+      }
       if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/comments$/.exec(p)) && m === 'GET') {
         const ident = await this.auth(req);
         const rows = this.all('SELECT id, device, name, t, text, created, hidden FROM comments WHERE pid=? ORDER BY t LIMIT 500', mm[1]);
@@ -880,6 +888,16 @@ export class Hub extends DurableObject {
       }
       return json({ podcast: this.podcastPublic(this.one('SELECT * FROM podcasts WHERE id=?', r.id), me) });
     }
+    // Foto limpia del episodio (la que va debajo del título)
+    if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/photo$/.exec(p)) && m === 'POST') {
+      const r = this.one('SELECT id FROM podcasts WHERE id=? AND owner=?', mm[1], me);
+      if (!r) return err(404, 'No es tuyo o no existe');
+      const u8 = new Uint8Array(await req.arrayBuffer());
+      if (!u8.length || u8.length > LIMITS.COVER_MAX_BYTES || !sniffImage(u8)) return err(400, 'La foto debe ser JPEG o WebP de menos de 500 KB');
+      this.putBlob(r.id, 'k', u8);
+      this.run('UPDATE podcasts SET has_photo=1, cover_v=? WHERE id=?', now(), r.id);
+      return json({ podcast: this.podcastPublic(this.one('SELECT * FROM podcasts WHERE id=?', r.id), me) });
+    }
     if ((mm = /^\/api\/podcasts\/([A-Za-z0-9_-]+)\/delete$/.exec(p)) && m === 'POST') {
       const r = this.one('SELECT id FROM podcasts WHERE id=? AND owner=?', mm[1], me);
       if (!r) return err(404, 'No es tuyo o no existe');
@@ -969,6 +987,12 @@ export class Hub extends DurableObject {
     } else if (dur < LIMITS.MIN_PUBLISH_MIN * 60) return err(400, `Dura menos de ${LIMITS.MIN_PUBLISH_MIN} minutos. Guárdalo en privado.`);
     if (dur > LIMITS.SERVER_MAX_MIN * 60) return err(400, `Dura más de ${LIMITS.MAX_PART_MIN} minutos. Divídelo en partes.`);
 
+    let photo = null;
+    const pf = form.get('photo');
+    if (pf && typeof pf !== 'string' && pf.size > 0 && pf.size <= LIMITS.COVER_MAX_BYTES) {
+      const pb = new Uint8Array(await pf.arrayBuffer());
+      if (sniffImage(pb)) photo = pb;
+    }
     let cover = null, coverMime = '';
     const cf = form.get('cover');
     if (cf && typeof cf !== 'string' && cf.size > 0) {
@@ -1012,11 +1036,13 @@ export class Hub extends DurableObject {
     const inLocker = await this.lockerPutPodcast(me, id, u8, mime);
     if (!inLocker) this.putBlob(id, 'a', u8);
     if (cover) this.putBlob(id, 'c', cover);
+    if (photo) this.putBlob(id, 'k', photo);
     this.run(
       `INSERT INTO podcasts (id,porch_id,owner,title,description,chapters,created,duration,bytes,mime,cover_mime,scene,part,prev_id,series,program_id,category,episode,store)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id, porch.id, me, title, description, chapters, now(), dur, u8.length, mime, coverMime, scene, part, prev || '', series, programId, category, episode, inLocker ? 'lk' : '',
     );
+    if (photo) this.run('UPDATE podcasts SET has_photo=1 WHERE id=?', id);
     const total = this.storageUsed();
     if (total > LIMITS.GLOBAL_STORAGE_BYTES * LIMITS.STORAGE_WARN_RATIO) this.audit('storage-warn', `${Math.round(total / 1048576)} MB usados`);
     return json({ podcast: this.podcastPublic(this.one('SELECT * FROM podcasts WHERE id=?', id), me) });

@@ -1,7 +1,7 @@
 // Página de un programa: portada, de qué va, y sus episodios (con sus partes).
 import { api, session } from '../api.js';
 import { html, mount, icon, toast, fmtDur, fmtDate, setPct } from '../util.js';
-import { podcastCover, requireIdentity, shareUrl } from '../common.js';
+import { podcastCover, podcastPhoto, requireIdentity, shareUrl } from '../common.js';
 import { programCover, getCategories, catName, programSheet } from '../programs.js';
 import { player, getProgress } from './player.js';
 
@@ -40,7 +40,7 @@ export async function render(view, [id], { go, back }) {
         <div class="h3">Episodios</div>
         <div class="list">${eps.length ? eps.map((p) => html`
           <a class="item" href="/p/${p.id}">
-            <img class="thumb" src="${podcastCover(p)}" alt="" loading="lazy">
+            <img class="thumb" src="${podcastPhoto(p)}" alt="" loading="lazy">
             <div class="grow">
               <div class="m yellow-t b">${p.episode ? `Episodio ${p.episode}` : 'Episodio'}${p.part > 1 ? ` · Parte ${p.part}` : ''}</div>
               <div class="t ellip">${p.title}</div>

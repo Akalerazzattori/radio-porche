@@ -3,13 +3,13 @@
 import { api, session } from '../api.js';
 import { LIMITS, SOUND_TABS, minPublishSec } from '../config.js';
 import { html, mount, icon, toast, sheet, confirmSheet, promptSheet, fmtDur, fmtDate, fmtShortDur, fmtTime, setPct, esc, DEVICE_KIND } from '../util.js';
-import { requireIdentity, porchCover, podcastCover, shareUrl, copy, brandHead } from '../common.js';
+import { requireIdentity, porchCover, podcastCover, podcastPhoto, shareUrl, copy, brandHead } from '../common.js';
 import { db } from '../db.js';
 import { OTHER, sendRecording, pickup, getPref, setPref } from '../inbox.js';
 import { live } from '../live.js';
 import { loadStandard, loadMine, importSound, deleteSound, renameSound, recordMic, saveRecordedSound, decode } from '../audio/sounds.js';
 import { audioCtx } from '../audio/voice.js';
-import { shrinkPhoto, SCENES, composeCover } from '../cover.js';
+import { shrinkPhoto, SCENES, composeCover, cleanPhoto } from '../cover.js';
 import { recordingThumb, recordingDetailsSheet } from './editor.js';
 import { myPrograms, programSheet, programPickerHtml, programCover, getCategories, catName } from '../programs.js';
 
@@ -243,12 +243,12 @@ export async function render(view, _p, { go }) {
       <div class="card tight"><div class="row between small"><span class="muted">Espacio de tu porche</span><span class="mono">${Math.min(100, Math.round((r.used / r.cap) * 100))} % usado</span></div><div class="progress mt-s" data-p="${(r.used / r.cap) * 100}"><i></i></div></div>
       ${r.podcasts.length ? r.podcasts.map((p) => html`
         <div class="item">
-          <a href="/p/${p.id}"><img class="rec-thumb" src="${podcastCover(p)}" alt=""></a>
+          <a href="/p/${p.id}"><img class="ep-thumb" src="${podcastPhoto(p)}" alt=""></a>
           <div class="grow">
-            <div class="row gap-s"><div class="t ellip grow">${p.title}</div><button class="btn sm ghost" data-edit="${p.id}">${icon('edit')} Editar</button></div>
-            <div class="m ellip yellow-t">${p.programName || 'Sin programa'}${epLabel(p) ? ` · ${epLabel(p)}` : ''}</div>
+            <div class="t marq">${p.title}</div>
+            <div class="m marq yellow-t">${p.programName || 'Sin programa'}${epLabel(p) ? ` · ${epLabel(p)}` : ''}</div>
             <div class="m">${fmtDate(p.created)} · ${fmtDur(p.duration)}</div>
-            <div class="m ep-stats"><span>${icon('hp')} ${p.listens}</span><span>${icon('heart')} ${p.likes}</span><span>${icon('chat')} ${p.comments}</span></div>
+            <div class="row between mt-s"><div class="m ep-stats"><span>${icon('hp')} ${p.listens}</span><span>${icon('heart')} ${p.likes}</span><span>${icon('chat')} ${p.comments}</span></div><button class="btn sm ghost" data-edit="${p.id}">${icon('edit')} Editar</button></div>
             ${p.hidden ? html`<div class="m red-t">Oculto por reportes (solo lo ves tú).</div>` : ''}
           </div>
         </div>`) : html`<div class="empty"><p>Aún no has publicado nada. En <b>Grabaciones</b>, pulsa <b>Publicar</b>.</p></div>`}
@@ -289,7 +289,7 @@ export async function render(view, _p, { go }) {
         const setPrev = (blob) => { a.el.querySelector('[data-el=cprev]').src = URL.createObjectURL(blob); };
         a.el.querySelector('[data-el=cfile]').onchange = async (ev) => {
           const f = ev.target.files[0]; if (!f) return;
-          try { const photo = await shrinkPhoto(f, 1400); const blob = await composeCover({ photo, scene: p.scene || 1, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : '' }); newCover = { blob }; setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); }
+          try { const photo = await shrinkPhoto(f, 1400); const blob = await composeCover({ photo, scene: p.scene || 1, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : '' }); newCover = { blob, photo }; setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); }
         };
         a.el.addEventListener('click', async (e) => {
           if (e.target.closest('[data-pc]')) {
@@ -298,7 +298,7 @@ export async function render(view, _p, { go }) {
             let photo = null;
             if (pr.hasCover) { try { photo = await (await fetch(programCover(pr))).blob(); } catch {} }
             const blob = await composeCover({ photo, scene: pr.scene || 1, title: titleOf(), date: p.created, kicker: `${pr.name}${p.episode ? ` · Ep. ${p.episode}` : ''}` });
-            newCover = { blob, scene: photo ? 0 : pr.scene || 1 }; if (!photo) newCover.scene = pr.scene || 1; else delete newCover.scene;
+            newCover = { blob, photo, ...(photo ? {} : { scene: pr.scene || 1 }) };
             setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on'));
             return;
           }
@@ -325,7 +325,17 @@ export async function render(view, _p, { go }) {
             const epv = a.el.querySelector('[name=ep]').value.trim();
             try {
               await api(`/api/podcasts/${p.id}/edit`, { method: 'POST', body: { title: a.el.querySelector('[name=title]').value, description: a.el.querySelector('[name=desc]').value, chapters, programId, ...(epv ? { episode: Number(epv) } : {}) } });
-              if (newCover) await api(`/api/podcasts/${p.id}/cover${newCover.scene ? `?scene=${newCover.scene}` : ''}`, { method: 'POST', raw: newCover.blob, headers: { 'content-type': newCover.blob.type || 'image/jpeg' } });
+              // La portada con texto se rehace con el título, programa y nº de ahora (si cambian o si eliges otra foto)
+              const title = a.el.querySelector('[name=title]').value.trim() || p.title;
+              const prName = programs.find((x) => x.id === programId)?.name || '';
+              const epNum = epv ? Number(epv) : p.episode;
+              const changed = title !== p.title || programId !== (p.programId || '') || epNum !== p.episode;
+              if (newCover || (changed && p.hasPhoto)) {
+                const photo = newCover ? await cleanPhoto({ photo: newCover.photo, scene: newCover.scene || p.scene || 1 }) : await (await fetch(podcastPhoto(p))).blob();
+                const baked = await composeCover({ photo, title, date: p.created, kicker: prName ? `${prName}${epNum ? ` · Ep. ${epNum}` : ''}` : '' });
+                if (newCover) await api(`/api/podcasts/${p.id}/photo`, { method: 'POST', raw: photo, headers: { 'content-type': photo.type || 'image/jpeg' } });
+                await api(`/api/podcasts/${p.id}/cover${newCover?.scene ? `?scene=${newCover.scene}` : ''}`, { method: 'POST', raw: baked, headers: { 'content-type': baked.type || 'image/jpeg' } });
+              }
               toast('Guardado', 'good'); a.close(); publishedTab();
             } catch (err) { toast(err.message, 'bad'); }
           }

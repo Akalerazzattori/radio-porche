@@ -1,7 +1,7 @@
 // Radio Porche · arranque, rutas y barra inferior.
 import { api, session } from './api.js';
-import { html, mount, icon, toast, setPct } from './util.js';
-import { welcomeOnce, checkTermsVersion, useRecoveryToken, porchCover, podcastCover } from './common.js';
+import { html, mount, icon, toast, setPct, initMarquee } from './util.js';
+import { welcomeOnce, checkTermsVersion, useRecoveryToken, porchCover, podcastPhoto, epKicker } from './common.js';
 import { purgeOldDrafts, requestPersist, getSetting } from './db.js';
 import { live, onLive } from './live.js';
 import { player } from './screens/player.js';
@@ -11,6 +11,7 @@ import { watchInbox, loadPrefs } from './inbox.js';
 let view = document.getElementById('view');
 const tabbar = document.getElementById('tabbar');
 const mini = document.getElementById('mini');
+initMarquee();
 const app = document.getElementById('app');
 
 const ROUTES = [
@@ -106,13 +107,19 @@ function paintMini() {
   const hostLive = live.active && live.role === 'host' && live.state.live;
   if (immersive || (!listeningLive && !hostLive && !player.p)) { mini.hidden = true; return; }
   mini.hidden = false;
+  if (!player.p || hostLive || listeningLive) delete mini.dataset.key;
   if (hostLive) {
     mount(mini, html`<img src="${porchCover(live.porch)}" alt=""><div class="grow"><div class="b ellip">Estás en el aire</div><div class="muted tiny">${live.counts.listeners} oyentes · toca para volver al estudio</div></div><a class="btn sm red" href="/porche/${live.porch.slug}">Estudio</a>`);
   } else if (listeningLive) {
     mount(mini, html`<img src="${porchCover(live.porch)}" alt=""><a class="grow" href="/porche/${live.porch.slug}"><div class="b ellip">${live.state.live ? live.state.title || live.porch.name : live.porch.name}</div><div class="muted tiny">${live.state.live ? 'En directo' : 'Esperando'} · ${live.porch.freq?.toFixed?.(1) || ''}${live.role === 'guest' ? ' · tienes micro' : ''}</div></a><button class="btn sm ghost" data-mini="stoplive" aria-label="Dejar de escuchar">${icon('close')}</button>`);
   } else if (player.p) {
     const p = player.p, a = player.audio;
-    mount(mini, html`<img src="${podcastCover(p)}" alt=""><a class="grow" href="/p/${p.id}"><div class="b ellip">${p.title}</div><div class="muted tiny ellip">${p.porchName}</div><div class="bar"><i></i></div></a><button class="play-dot" data-mini="toggle" aria-label="Play/pausa">${icon(a && !a.paused ? 'pause' : 'play')}</button><button class="mini-ic" data-mini="f30" aria-label="Adelante 30 segundos">${icon('fwd30')}</button><button class="mini-ic" data-mini="close" aria-label="Cerrar el reproductor">${icon('close')}</button>`);
+    // Solo se vuelve a pintar si cambia el episodio o su play/pausa; así el título que se desplaza no se reinicia cada medio segundo
+    const key = `${p.id}|${p.title}|${p.coverV || 0}|${p.hasPhoto ? 1 : 0}|${epKicker(p)}|${a && !a.paused ? 1 : 0}`;
+    if (mini.dataset.key !== key) {
+      mini.dataset.key = key;
+      mount(mini, html`<img src="${podcastPhoto(p)}" alt=""><a class="grow" href="/p/${p.id}"><div class="b marq">${p.title}</div><div class="muted tiny marq">${epKicker(p)}</div><div class="bar"><i></i></div></a><button class="play-dot" data-mini="toggle" aria-label="Play/pausa">${icon(a && !a.paused ? 'pause' : 'play')}</button><button class="mini-ic" data-mini="f30" aria-label="Adelante 30 segundos">${icon('fwd30')}</button><button class="mini-ic" data-mini="close" aria-label="Cerrar el reproductor">${icon('close')}</button>`);
+    }
     setPct(mini.querySelector('.bar'), '--p', a && a.duration ? (a.currentTime / a.duration) * 100 : 0);
   }
 }

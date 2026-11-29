@@ -24,6 +24,14 @@ export function porchCover(p) {
   if (p.live && p.liveProgram) return p.liveProgram.hasCover ? `/api/program/${p.liveProgram.id}/cover` : `/img/scenes/escena-${p.liveProgram.scene || 1}.webp`;
   return p.hasCover ? `/api/porch/${p.id}/cover` : `/img/scenes/escena-${p.scene || 1}.webp`;
 }
+/** Foto limpia del episodio (sin texto): para miniaturas, donde el título va al lado en letra legible. */
+export function podcastPhoto(p) {
+  return p.hasPhoto ? `/api/podcasts/${p.id}/photo${p.coverV ? `?v=${p.coverV}` : ''}` : podcastCover(p);
+}
+/** «Programa · Ep. N» (o el porche si no tiene programa). */
+export function epKicker(p) {
+  return p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : (p.porchName || '');
+}
 export function podcastCover(p) {
   return p.hasCover ? `/api/podcasts/${p.id}/cover${p.coverV ? `?v=${p.coverV}` : ''}` : `/img/scenes/escena-${p.scene || 1}.webp`;
 }

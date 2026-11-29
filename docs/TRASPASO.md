@@ -60,3 +60,10 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 4. Siguiente (Marc los quiere): hablar con invitados fuera de antena, copia de seguridad de cada voz, reloj de emisión y escaleta.
 5. Ideas aparcadas: podcasts por cercanía, más oyentes (repetidor de pago), TURN, notificaciones push, premium, más hojas de ilustraciones/vecinos.
 5. Límites conocidos: ~15–20 oyentes y 8 micros; avisos solo con la app abierta; con datos móviles alguna conexión puede fallar; en iPhone la app instalada no comparte datos con Safari.
+
+## Portadas de episodio (29-nov)
+- Cada episodio guarda ahora la **foto limpia** (sin texto) además de la portada con texto (`has_photo`, trozo `'k'`, `GET/POST /api/podcasts/:id/photo`). La portada con texto se sigue generando para RSS/Spotify y para episodios antiguos.
+- Miniaturas de las listas: foto limpia 104 px (el título va al lado). Pantalla grande del podcast: foto limpia + título/«Programa · Ep. N»/fecha dibujados en HTML (`.epart`), siempre al día. Episodios antiguos sin foto limpia siguen mostrando la portada con texto.
+- Al **editar** un episodio (título, programa o nº) se rehace la portada con texto desde la foto limpia. Los antiguos sin foto limpia solo se rehacen al elegir una foto nueva.
+- Títulos largos se desplazan (`.marq`, `initMarquee()` en util.js); el mini reproductor solo se repinta si cambia algo (si no, la animación se reiniciaba).
+- `player.load` refresca los datos del episodio si ya estaba cargado (antes el mini mostraba el título/portada viejos tras editar). SW rp-v50.

@@ -1,7 +1,7 @@
 // Avisos: porches que sigues en directo, programas anunciados y podcasts nuevos.
 import { api, session } from '../api.js';
 import { html, mount, icon, toast, fmtDate, fmtDateLong, fmtDur, sheet } from '../util.js';
-import { porchCover, podcastCover, requireIdentity } from '../common.js';
+import { porchCover, podcastCover, podcastPhoto, requireIdentity } from '../common.js';
 
 /** Avisos en una hoja (desde la campana de Directo). */
 export function noticesSheet(go) {
@@ -48,7 +48,7 @@ async function fillNotices(root, go, close) {
 function noticeItem(it) {
   if (it.type === 'live') return html`<a class="item" href="/porche/${it.porch.slug}"><img class="thumb" src="${porchCover(it.porch)}" alt=""><div class="grow"><span class="chip live">En directo</span><div class="t ellip mt-s">${it.porch.name} está en directo</div><div class="m ellip">${it.porch.liveTitle || ''} · ${it.porch.listeners} escuchando</div></div><span class="play-dot">${icon('play')}</span></a>`;
   if (it.type === 'scheduled') return html`<a class="item" href="/porche/${it.porch.slug}"><img class="thumb" src="${porchCover(it.porch)}" alt=""><div class="grow"><div class="t ellip">${it.porch.name}</div><div class="m">Programa anunciado: ${it.porch.nextShow || (it.ts ? fmtDateLong(it.ts) : '')}</div></div></a>`;
-  if (it.type === 'podcast') return html`<a class="item" href="/p/${it.podcast.id}"><img class="thumb" src="${podcastCover(it.podcast)}" alt=""><div class="grow"><div class="t ellip">Nuevo: ${it.podcast.title}</div><div class="m">${it.podcast.porchName} · ${fmtDate(it.podcast.created)} · ${fmtDur(it.podcast.duration)}</div></div></a>`;
+  if (it.type === 'podcast') return html`<a class="item" href="/p/${it.podcast.id}"><img class="thumb" src="${podcastPhoto(it.podcast)}" alt=""><div class="grow"><div class="t ellip">Nuevo: ${it.podcast.title}</div><div class="m">${it.podcast.porchName} · ${fmtDate(it.podcast.created)} · ${fmtDur(it.podcast.duration)}</div></div></a>`;
   if (it.type === 'hidden') return html`<div class="item"><div class="grow"><div class="t red-t">Tu podcast «${it.podcast.title}» está oculto</div><div class="m">Ha recibido varios reportes y queda oculto hasta que se revise. Si crees que es un error, escríbenos (ver Aviso legal).</div></div></div>`;
   return '';
 }

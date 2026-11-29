@@ -234,3 +234,34 @@ export function icon(name, cls = '') {
 
 /** ¿Este aparato es un móvil/tablet o un ordenador? */
 export const DEVICE_KIND = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? 'móvil' : 'ordenador';
+
+/** Títulos largos: si no caben en su línea, se desplazan despacio de un extremo al otro (como en las apps de podcasts). */
+export function initMarquee() {
+  if (window.__rpMarq) return;
+  window.__rpMarq = true;
+  const run = () => {
+    document.querySelectorAll('.marq:not([data-mq])').forEach((el) => {
+      if (!el.clientWidth) return; // aún oculto: se reintenta en el siguiente cambio
+      el.dataset.mq = '1';
+      const over = el.scrollWidth - el.clientWidth;
+      if (over <= 2) return;
+      const text = el.textContent;
+      const span = document.createElement('span');
+      span.className = 'mq';
+      span.textContent = text;
+      span.style.setProperty('--d', `-${over + 8}px`);
+      span.style.setProperty('--t', `${Math.max(5, Math.round(over / 16) + 4)}s`);
+      el.textContent = '';
+      el.appendChild(span);
+      el.classList.add('marq-on');
+    });
+  };
+  let t = 0;
+  const later = () => { cancelAnimationFrame(t); t = requestAnimationFrame(run); };
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  addEventListener('resize', () => {
+    document.querySelectorAll('.marq[data-mq]').forEach((el) => { const s = el.querySelector('.mq'); if (s) { el.textContent = s.textContent; el.classList.remove('marq-on'); } delete el.dataset.mq; });
+    later();
+  });
+  later();
+}

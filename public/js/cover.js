@@ -88,6 +88,13 @@ async function compress(canvas) {
   return new Promise((r) => small.toBlob(r, 'image/jpeg', 0.6));
 }
 
+/** La foto limpia (sin texto) que va debajo del título: la foto elegida o la ilustración. ≤ 500 KB. */
+export async function cleanPhoto({ photo, scene = 1 }) {
+  if (photo) return shrinkPhoto(photo, 1000);
+  const b = await (await fetch(SCENES[(scene - 1) % SCENES.length])).blob();
+  return b.size <= LIMITS.COVER_MAX_BYTES ? b : shrinkPhoto(b, 1000);
+}
+
 /** Foto de perfil: recorte cuadrado de 256 px, muy ligera (unos 15–40 KB). */
 export async function avatarBlob(file) {
   const url = URL.createObjectURL(file);

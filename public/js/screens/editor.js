@@ -11,7 +11,7 @@ import { db } from '../db.js';
 import { sendDelete, pickup } from '../inbox.js';
 import { audioCtx } from '../audio/voice.js';
 import { renderSegments, mixToMono, encodeBest, canEncodeOpus, normalizeEpisode, encodeMp3 } from '../audio/encode.js';
-import { composeCover, SCENES, shrinkPhoto } from '../cover.js';
+import { composeCover, cleanPhoto, SCENES, shrinkPhoto } from '../cover.js';
 import { myPrograms, programSheet, programPickerHtml, programCover } from '../programs.js';
 
 const SR = 24000; // suficiente para voz y música de fondo, y ligero en memoria
@@ -447,9 +447,11 @@ export async function render(view, [id], { go }) {
             if (!progPhoto.has(p.id)) { try { progPhoto.set(p.id, await (await fetch(programCover(p))).blob()); } catch { progPhoto.set(p.id, null); } }
             photo = progPhoto.get(p.id);
           }
-          return composeCover({ photo, scene: p && !rec.photo ? p.scene || rec.scene || 1 : rec.scene || 1, title: rec.title, date: rec.created, kicker: p ? `${p.name} · Ep. ${(p.episodes || 0) + 1}` : '' });
+          const scene = p && !rec.photo ? p.scene || rec.scene || 1 : rec.scene || 1;
+          const blob = await composeCover({ photo, scene, title: rec.title, date: rec.created, kicker: p ? `${p.name} · Ep. ${(p.episodes || 0) + 1}` : '' });
+          return { blob, photo, scene };
         };
-        const refresh = async () => { try { prev.src = URL.createObjectURL(await coverFor()); } catch {} };
+        const refresh = async () => { try { prev.src = URL.createObjectURL((await coverFor()).blob); } catch {} };
         refresh();
         ready = true;
         a.el.addEventListener('click', async (e) => {
@@ -467,12 +469,16 @@ export async function render(view, [id], { go }) {
             const r = await rendered((k) => ps.set(k * 0.8, `Comprimiendo el audio en este ${DEVICE_KIND}… ${Math.round(k * 100)}%`), { forPublish: true });
             if (r.blob.size > LIMITS.MAX_UPLOAD_BYTES) throw new Error('El audio pesa demasiado. Recórtalo un poco.');
             ps.set(0.85, 'Creando la portada…');
-            const cover = await coverFor();
+            const cv = await coverFor();
+            const cover = cv.blob;
+            let photoBlob = null;
+            try { photoBlob = await cleanPhoto({ photo: cv.photo, scene: cv.scene }); } catch {}
             ps.set(0.9, 'Subiendo…');
             const fd = new FormData();
             fd.append('meta', JSON.stringify({ title: rec.title, description: rec.description || '', chapters: finalChapters(), part: rec.part || 1, series: rec.series || '', scene: rec.scene || 1, programId: a.publishProgram?.() || '', clipOf: rec.clipOf || '' }));
             fd.append('audio', r.blob, 'audio.' + (r.blob.type.includes('mpeg') ? 'mp3' : r.blob.type.includes('mp4') ? 'm4a' : 'webm'));
             fd.append('cover', cover, 'cover.' + (cover.type === 'image/webp' ? 'webp' : 'jpg'));
+            if (photoBlob) fd.append('photo', photoBlob, 'photo.' + (photoBlob.type === 'image/webp' ? 'webp' : 'jpg'));
             fd.append('turnstile', ts);
             ps.set(0.9, 'Subiendo…');
             const res = await apiUpload('/api/podcasts', fd, (k) => ps.set(0.9 + k * 0.09, `Subiendo… ${Math.round(k * 100)}%`));
