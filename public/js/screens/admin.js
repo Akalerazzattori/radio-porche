@@ -4,6 +4,7 @@
 import { html, mount, icon, toast, confirmSheet, fmtBytes, fmtDateLong } from '../util.js';
 import { ZONES, REPORT_REASONS } from '../config.js';
 import { copy } from '../common.js';
+import { api as userApi } from '../api.js';
 import { audioCtx } from '../audio/voice.js';
 
 const reasonName = (id) => REPORT_REASONS.find((r) => r.id === id)?.name || id;
@@ -163,6 +164,10 @@ export async function render(view, _p, { go }) {
           <div class="toggle-row"><b class="grow">Pausar nuevos porches</b><span class="switch"><input type="checkbox" data-p="porches" ${s.pausePorches ? 'checked' : ''}><span></span></span></div>
         </div>
         <div class="card col gap-s">
+          <div class="row between"><b>Conexión entre aparatos (TURN)</b><span class="mono small" data-el="turnst">comprobando…</span></div>
+          <p class="muted tiny">Ayuda a que las voces lleguen con datos móviles o wifis cerrados. Se enciende con los secretos <span class="mono">TURN_KEY_ID</span> y <span class="mono">TURN_KEY_API_TOKEN</span> del Worker.</p>
+        </div>
+        <div class="card col gap-s">
           <b>Entrar con Google</b>
           <p class="muted tiny">Pega aquí el «ID de cliente» de Google Cloud (termina en <span class="mono">.apps.googleusercontent.com</span>). Con él, aparece el botón «Entrar con Google». Déjalo vacío para quitarlo.</p>
           <input class="input mono" data-el="gid" value="${s.googleClientId || ''}" placeholder="1234567890-abc….apps.googleusercontent.com" autocomplete="off">
@@ -189,6 +194,7 @@ export async function render(view, _p, { go }) {
         <table class="adm-table">${data.audit.map((a) => html`<tr><td class="mono tiny muted">${fmtDateLong(a.ts)}</td><td><b>${a.action}</b><div class="muted tiny">${a.detail}</div></td></tr>`)}</table>
       </div>`);
       panel.querySelectorAll('.progress').forEach((el) => el.style.setProperty('--p', Math.min(100, el.dataset.p) + '%'));
+      userApi('/api/turn').then((r) => { const e = panel.querySelector('[data-el=turnst]'); if (e) e.textContent = r?.iceServers?.length ? '✓ activo' : 'apagado'; }).catch(() => { const e = panel.querySelector('[data-el=turnst]'); if (e) e.textContent = 'entra con tu cuenta para comprobarlo'; });
     }
   }
 
