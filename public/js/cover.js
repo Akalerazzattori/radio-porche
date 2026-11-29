@@ -95,6 +95,16 @@ export async function cleanPhoto({ photo, scene = 1 }) {
   return b.size <= LIMITS.COVER_MAX_BYTES ? b : shrinkPhoto(b, 1000);
 }
 
+/** «Programa · Ep. N» (la etiqueta amarilla de la portada). */
+export const kickerOf = (programName, episode) => (programName ? `${programName}${episode ? ` · Ep. ${episode}` : ''}` : '');
+
+/** LA receta de portada de un episodio (publicar y editar usan esta): foto limpia + texto. Devuelve { blob (con texto), photo (limpia) }. */
+export async function episodeCover({ photo = null, scene = 1, title = '', date = Date.now(), programName = '', episode = 0 }) {
+  const clean = await cleanPhoto({ photo, scene });
+  const blob = await composeCover({ photo: clean, title, date, kicker: kickerOf(programName, episode) });
+  return { blob, photo: clean };
+}
+
 /** Foto de perfil: recorte cuadrado de 256 px, muy ligera (unos 15–40 KB). */
 export async function avatarBlob(file) {
   const url = URL.createObjectURL(file);

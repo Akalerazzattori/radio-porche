@@ -9,7 +9,7 @@ import { OTHER, sendRecording, pickup, getPref, setPref } from '../inbox.js';
 import { live } from '../live.js';
 import { loadStandard, loadMine, importSound, deleteSound, renameSound, recordMic, saveRecordedSound, decode } from '../audio/sounds.js';
 import { audioCtx } from '../audio/voice.js';
-import { shrinkPhoto, SCENES, composeCover, cleanPhoto } from '../cover.js';
+import { shrinkPhoto, SCENES, composeCover, episodeCover } from '../cover.js';
 import { recordingThumb, recordingDetailsSheet } from './editor.js';
 import { myPrograms, programSheet, programPickerHtml, programCover, getCategories, catName } from '../programs.js';
 
@@ -301,11 +301,29 @@ export async function render(view, _p, { go }) {
       <button class="btn yellow" data-a="save">Guardar cambios</button>
       <button class="btn ghost red-t" data-a="del">${icon('trash')} Borrar del servidor</button>`, {
       onMount(a) {
-        const titleOf = () => a.el.querySelector('[name=title]').value || p.title;
+        const titleOf = () => a.el.querySelector('[name=title]').value.trim() || p.title;
         const setPrev = (blob) => { a.el.querySelector('[data-el=cprev]').src = URL.createObjectURL(blob); };
+        // Los datos de ahora (título, programa, nº): la portada siempre se hace con la misma receta que al publicar
+        const meta = () => {
+          const epv = a.el.querySelector('[name=ep]').value.trim();
+          return { title: titleOf(), date: p.created, programName: programs.find((x) => x.id === programId)?.name || '', episode: epv ? Number(epv) : p.episode };
+        };
+        let ownPhoto = null; // la foto limpia que ya tiene el episodio (si la tiene)
+        const source = async () => {
+          if (newCover) return newCover;
+          if (!p.hasPhoto) return null;
+          if (!ownPhoto) ownPhoto = await (await fetch(podcastPhoto(p))).blob();
+          return { photo: ownPhoto, scene: p.scene || 1 };
+        };
+        // La vista previa refleja la portada tal como quedará (se rehace al cambiar título, programa o número)
+        let prevT = 0;
+        const repaint = () => { clearTimeout(prevT); prevT = setTimeout(async () => { try { const src = await source(); if (src) setPrev((await episodeCover({ ...src, ...meta() })).blob); } catch {} }, 350); };
+        const choose = async (src) => { newCover = src; try { setPrev((await episodeCover({ ...src, ...meta() })).blob); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); } };
+        a.el.querySelector('[name=title]').addEventListener('input', repaint);
+        a.el.querySelector('[name=ep]').addEventListener('input', repaint);
         a.el.querySelector('[data-el=cfile]').onchange = async (ev) => {
           const f = ev.target.files[0]; if (!f) return;
-          try { const photo = await shrinkPhoto(f, 1400); const blob = await composeCover({ photo, scene: p.scene || 1, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : '' }); newCover = { blob, photo }; setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); }
+          try { await choose({ photo: await shrinkPhoto(f, 1400) }); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); } catch (err) { toast(err.message || 'No se ha podido usar esa foto', 'bad'); }
         };
         a.el.addEventListener('click', async (e) => {
           if (e.target.closest('[data-pc]')) {
@@ -313,22 +331,21 @@ export async function render(view, _p, { go }) {
             if (!pr) return toast('Elige primero el programa (abajo)', 'bad');
             let photo = null;
             if (pr.hasCover) { try { photo = await (await fetch(programCover(pr))).blob(); } catch {} }
-            const blob = await composeCover({ photo, scene: pr.scene || 1, title: titleOf(), date: p.created, kicker: `${pr.name}${p.episode ? ` · Ep. ${p.episode}` : ''}` });
-            newCover = { blob, photo, ...(photo ? {} : { scene: pr.scene || 1 }) };
-            setPrev(blob); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on'));
+            await choose({ photo, scene: pr.scene || 1 });
+            a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on'));
             return;
           }
           const sc = e.target.closest('[data-sc]');
           if (sc) {
             const n = Number(sc.dataset.sc);
             a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x === sc));
-            const blob = await composeCover({ scene: n, title: titleOf(), date: p.created, kicker: p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : '' });
-            newCover = { blob, scene: n }; setPrev(blob); return;
+            await choose({ scene: n });
+            return;
           }
           const pg = e.target.closest('[data-prog]');
           if (pg) {
             if (pg.dataset.prog === '__new') { const np = await programSheet(); if (np && typeof np === 'object') { programs = await myPrograms(true); programId = np.id; mount(a.el.querySelector('[data-el=progs]'), programPickerHtml(programs, programId)); } return; }
-            programId = pg.dataset.prog; mount(a.el.querySelector('[data-el=progs]'), programPickerHtml(programs, programId)); return;
+            programId = pg.dataset.prog; mount(a.el.querySelector('[data-el=progs]'), programPickerHtml(programs, programId)); repaint(); return;
           }
           const b = e.target.closest('[data-a]');
           if (!b) return;
@@ -342,16 +359,13 @@ export async function render(view, _p, { go }) {
             const epv = a.el.querySelector('[name=ep]').value.trim();
             try {
               await api(`/api/podcasts/${p.id}/edit`, { method: 'POST', body: { title: a.el.querySelector('[name=title]').value, description: a.el.querySelector('[name=desc]').value, chapters, programId, ...(epv ? { episode: Number(epv) } : {}) } });
-              // La portada con texto se rehace con el título, programa y nº de ahora (si cambian o si eliges otra foto)
-              const title = a.el.querySelector('[name=title]').value.trim() || p.title;
-              const prName = programs.find((x) => x.id === programId)?.name || '';
-              const epNum = epv ? Number(epv) : p.episode;
-              const changed = title !== p.title || programId !== (p.programId || '') || epNum !== p.episode;
+              // La portada con texto se rehace con los datos de ahora (si cambian o si eliges otra foto)
+              const m = meta();
+              const changed = m.title !== p.title || programId !== (p.programId || '') || m.episode !== p.episode;
               if (newCover || (changed && p.hasPhoto)) {
-                const photo = newCover ? await cleanPhoto({ photo: newCover.photo, scene: newCover.scene || p.scene || 1 }) : await (await fetch(podcastPhoto(p))).blob();
-                const baked = await composeCover({ photo, title, date: p.created, kicker: prName ? `${prName}${epNum ? ` · Ep. ${epNum}` : ''}` : '' });
-                if (newCover) await api(`/api/podcasts/${p.id}/photo`, { method: 'POST', raw: photo, headers: { 'content-type': photo.type || 'image/jpeg' } });
-                await api(`/api/podcasts/${p.id}/cover${newCover?.scene ? `?scene=${newCover.scene}` : ''}`, { method: 'POST', raw: baked, headers: { 'content-type': baked.type || 'image/jpeg' } });
+                const r2 = await episodeCover({ ...(await source()), ...m });
+                if (newCover) await api(`/api/podcasts/${p.id}/photo`, { method: 'POST', raw: r2.photo, headers: { 'content-type': r2.photo.type || 'image/jpeg' } });
+                await api(`/api/podcasts/${p.id}/cover${newCover && !newCover.photo && newCover.scene ? `?scene=${newCover.scene}` : ''}`, { method: 'POST', raw: r2.blob, headers: { 'content-type': r2.blob.type || 'image/jpeg' } });
               }
               toast('Guardado', 'good'); a.close(); publishedTab();
             } catch (err) { toast(err.message, 'bad'); }

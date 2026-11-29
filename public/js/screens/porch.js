@@ -446,7 +446,7 @@ function buildGreenRoom(view, porch, ctx) {
         </div>`}
         <div class="h3">2 · ¿Qué programa emites?</div>
         <div data-el="progs"><p class="muted small">Cargando tus programas…</p></div>
-        <input class="input" data-el="title" maxlength="${LIMITS.TITLE_MAX}" placeholder="Título de este episodio (p. ej. Marta y el bar)" value="${localStorage.getItem('rp_lasttitle') || ''}">
+        <input class="input" data-el="title" maxlength="${LIMITS.TITLE_MAX}" placeholder="Título de este episodio (p. ej. Marta y el bar)">
         <div class="h3">3 · ¿Cómo sales?</div>
         <div class="modes">${BROADCAST_MODES.map((m) => html`
           <label class="radio-opt"><input type="radio" name="mode" value="${m.id}" ${m.id === 'rec' ? 'checked' : ''}><div class="grow"><div class="t">${m.name}</div><div class="d">${m.hint}</div></div>${m.id === 'rec' ? html`<span class="rec-chip">REC</span>` : ''}</label>`)}</div>
@@ -469,7 +469,6 @@ function buildGreenRoom(view, porch, ctx) {
     const loop = () => { const l = live.voice?.level() || 0; setMeter(meter, l); if (live.voice) $el('probe').textContent = l > 0.1 ? '¡Te oigo!' : 'Habla para probar'; raf = requestAnimationFrame(loop); };
     loop();
   }
-  $el('title').addEventListener('input', (e) => localStorage.setItem('rp_lasttitle', e.target.value));
   let programId = localStorage.getItem('rp_lastprog') || '';
   let programs = [];
   async function paintProgs(force = false) {
@@ -477,7 +476,10 @@ function buildGreenRoom(view, porch, ctx) {
     if (!programs.length) programs = await ensureProgram();
     if (!programs.some((p) => p.id === programId)) programId = programs[0]?.id || '';
     mount($el('progs'), programPickerHtml(programs, programId));
+    hintTitle();
   }
+  // Si dejas el título vacío, se usa el nombre del programa: se ve en el propio campo
+  function hintTitle() { const pr = programs.find((x) => x.id === programId); $el('title').placeholder = pr ? `Título de este episodio (vacío = «${pr.name}»)` : 'Título de este episodio (p. ej. Marta y el bar)'; }
   paintProgs();
   $el('progs').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-prog]');
@@ -489,6 +491,7 @@ function buildGreenRoom(view, porch, ctx) {
     }
     programId = b.dataset.prog; localStorage.setItem('rp_lastprog', programId);
     $el('progs').querySelectorAll('[data-prog]').forEach((x) => x.classList.toggle('on', x === b));
+    hintTitle();
   });
   let allItems = [];
   const offPv = onPreview(() => { document.querySelectorAll('[data-prev]').forEach((el) => mount(el, icon(el.dataset.prev === previewKey() ? 'pause' : 'play'))); });
@@ -553,7 +556,6 @@ function buildGreenRoom(view, porch, ctx) {
     stopPreview();
     cancelAnimationFrame(holdRaf); holdStart = 0; hold.classList.remove('pressing');
     const title = $el('title').value.trim();
-    localStorage.setItem('rp_lasttitle', title);
     const jingle = allItems.some((x) => x.key === introKey) ? introKey : '';
     const prog = programs.find((p) => p.id === programId);
     ctl.golive(view.querySelector('input[name=mode]:checked').value, title || prog?.name || '', jingle, programId);

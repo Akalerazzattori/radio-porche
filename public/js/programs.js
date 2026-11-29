@@ -1,7 +1,7 @@
 // Programas (los "shows" de un porche) y categorías.
 import { api, session } from './api.js';
 import { LIMITS } from './config.js';
-import { html, sheet, toast, icon } from './util.js';
+import { html, sheet, toast, icon, confirmSheet } from './util.js';
 import { SCENES, shrinkPhoto } from './cover.js';
 
 let catCache = null;
@@ -95,7 +95,7 @@ export async function programSheet(existing = null) {
     <div class="scene-pick">${SCENES.map((u, i) => html`<button data-sc="${i + 1}" class="${existing && !existing.hasCover && scene === i + 1 ? 'on' : ''}" aria-label="Escena ${i + 1}"><img src="${u}" alt=""></button>`)}</div>
     <label class="btn sm ghost">${icon('camera')} Usar una foto mía<input type="file" accept="image/*" hidden data-ph></label>
     <button class="btn yellow big" data-a="save">${existing ? 'Guardar' : 'Crear programa'}</button>
-    ${existing ? html`<button class="btn ghost red-t" data-a="del">${icon('trash')} Borrar programa (los episodios se quedan sueltos)</button>` : ''}`, {
+    ${existing ? html`<button class="btn ghost red-t" data-a="del">${icon('trash')} Borrar programa</button>` : ''}`, {
     onMount(a) {
       let cat = existing?.category ? String(existing.category).split(',') : [];
       a.el.addEventListener('click', async (e) => {
@@ -107,7 +107,7 @@ export async function programSheet(existing = null) {
         const sc = e.target.closest('[data-sc]');
         if (sc) { scene = Number(sc.dataset.sc); photo = null; touched = true; a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x === sc)); return; }
         if (e.target.closest('[data-a=del]')) {
-          if (!confirm('¿Borrar este programa? Sus episodios seguirán publicados, pero sin programa.')) return;
+          if (!(await confirmSheet('¿Borrar este programa?', 'Solo se puede si no tiene episodios publicados.', { ok: 'Borrar', danger: true }))) return;
           try { await api(`/api/programs/${existing.id}/delete`, { method: 'POST', body: {} }); mineCache = null; toast('Programa borrado'); a.close('deleted'); } catch (err) { toast(err.message, 'bad'); }
           return;
         }

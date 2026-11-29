@@ -11,7 +11,7 @@ import { db } from '../db.js';
 import { sendDelete, pickup } from '../inbox.js';
 import { audioCtx } from '../audio/voice.js';
 import { renderSegments, mixToMono, encodeBest, canEncodeOpus, normalizeEpisode, encodeMp3 } from '../audio/encode.js';
-import { composeCover, cleanPhoto, SCENES, shrinkPhoto } from '../cover.js';
+import { episodeCover, composeCover, SCENES, shrinkPhoto } from '../cover.js';
 import { myPrograms, ensureProgram, programSheet, programPickerHtml, programCover } from '../programs.js';
 
 const SR = 24000; // suficiente para voz y música de fondo, y ligero en memoria
@@ -448,8 +448,7 @@ export async function render(view, [id], { go }) {
             photo = progPhoto.get(p.id);
           }
           const scene = p && !rec.photo ? p.scene || rec.scene || 1 : rec.scene || 1;
-          const blob = await composeCover({ photo, scene, title: rec.title, date: rec.created, kicker: p ? `${p.name} · Ep. ${(p.episodes || 0) + 1}` : '' });
-          return { blob, photo, scene };
+          return episodeCover({ photo, scene, title: rec.title, date: rec.created, programName: p?.name || '', episode: p ? (p.episodes || 0) + 1 : 0 });
         };
         const refresh = async () => { try { prev.src = URL.createObjectURL((await coverFor()).blob); } catch {} };
         refresh();
@@ -470,9 +469,7 @@ export async function render(view, [id], { go }) {
             if (r.blob.size > LIMITS.MAX_UPLOAD_BYTES) throw new Error('El audio pesa demasiado. Recórtalo un poco.');
             ps.set(0.85, 'Creando la portada…');
             const cv = await coverFor();
-            const cover = cv.blob;
-            let photoBlob = null;
-            try { photoBlob = await cleanPhoto({ photo: cv.photo, scene: cv.scene }); } catch {}
+            const cover = cv.blob, photoBlob = cv.photo;
             ps.set(0.9, 'Subiendo…');
             const fd = new FormData();
             fd.append('meta', JSON.stringify({ title: rec.title, description: rec.description || '', chapters: finalChapters(), part: rec.part || 1, series: rec.series || '', scene: rec.scene || 1, programId: a.publishProgram?.() || '', clipOf: rec.clipOf || '' }));

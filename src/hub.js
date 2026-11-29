@@ -851,7 +851,8 @@ export class Hub extends DurableObject {
     if ((mm = /^\/api\/programs\/([A-Za-z0-9_-]+)\/delete$/.exec(p)) && m === 'POST') {
       const r = this.one('SELECT id FROM programs WHERE id=? AND owner=?', mm[1], me);
       if (!r) return err(404, 'No es tuyo o no existe');
-      this.run("UPDATE podcasts SET program_id='' WHERE program_id=?", r.id);
+      const n = this.one('SELECT COUNT(*) AS n FROM podcasts WHERE program_id=?', r.id).n;
+      if (n) return err(409, `Este programa tiene ${n} episodio${n === 1 ? '' : 's'} publicado${n === 1 ? '' : 's'}. Pásalos a otro programa (Editar episodio) o bórralos antes de borrar el programa.`);
       this.run("DELETE FROM chunks WHERE pid=? AND kind='g'", r.id);
       this.run('DELETE FROM programs WHERE id=?', r.id);
       return json({ ok: true });
