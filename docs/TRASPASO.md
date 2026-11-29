@@ -67,3 +67,6 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 - Al **editar** un episodio (título, programa o nº) se rehace la portada con texto desde la foto limpia. Los antiguos sin foto limpia solo se rehacen al elegir una foto nueva.
 - Títulos largos se desplazan (`.marq`, `initMarquee()` en util.js); el mini reproductor solo se repinta si cambia algo (si no, la animación se reiniciaba).
 - `player.load` refresca los datos del episodio si ya estaba cargado (antes el mini mostraba el título/portada viejos tras editar). SW rp-v50.
+
+## Ventanas emergentes (29-nov)
+- Todas las ventanitas usan `sheet()` (util.js) y se cierran **arrastrando hacia abajo**: desde el asa (zona ampliada) siempre, y desde el contenido solo si está arriba del todo y el dedo baja (no pelea con el scroll; no arrastra desde deslizadores, textos ni tiras horizontales). Las `dismissable:false` (condiciones, publicando…) no se arrastran. Probado con gestos táctiles simulados. SW rp-v51.

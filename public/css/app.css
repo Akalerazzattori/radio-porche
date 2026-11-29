@@ -384,7 +384,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
   display: flex; flex-direction: column;
 }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
-.sheet-grip { width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 2px auto 8px; flex: none; }
+.sheet-grip { position: relative; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 2px auto 8px; flex: none; }
 .sheet-wrap.in .sheet-bg { opacity: 1; } .sheet-wrap.in .sheet { transform: none; }
 .sheet .opt { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); font-weight: 600; text-align: left; width: 100%; }
 .sheet .opt:last-child { border-bottom: 0; }
@@ -962,3 +962,4 @@ button.avatar-edit { padding: 0; background: none; border: 0; }
 .epart-txt { position: absolute; z-index: 1; left: 6cqw; right: 6cqw; bottom: 6cqw; }
 .epart-k { display: inline-block; max-width: 100%; padding: 1.2cqw 3.4cqw; border-radius: 1.2cqw; background: #ffc72c; color: #120d0c; font: 700 3.2cqw/1.3 'Space Mono', monospace; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .epart-t { margin-top: 2cqw; font: 10.5cqw/1.02 Anton, Impact, sans-serif; text-transform: uppercase; color: #fbeee0; text-shadow: 0 .4cqw 1.6cqw rgba(0,0,0,.5); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.sheet-grip::before { content: ''; position: absolute; inset: -12px -60px -10px; } /* zona de agarre amplia */

@@ -114,6 +114,7 @@ export function sheet(tpl, { onMount, dismissable = true, cls = '' } = {}) {
   };
   const api = { el: wrap.querySelector('.sheet-body'), close };
   if (dismissable) wrap.querySelector('.sheet-bg').addEventListener('click', () => close(null));
+  if (dismissable) dragToClose(wrap, () => close(null));
   wrap.addEventListener('click', (e) => {
     const c = e.target.closest('[data-close]');
     if (c) close(c.dataset.close || null);
@@ -121,6 +122,53 @@ export function sheet(tpl, { onMount, dismissable = true, cls = '' } = {}) {
   api.done = new Promise((r) => (api.resolve = r));
   onMount?.(api);
   return api;
+}
+
+/** Arrastrar la ventana hacia abajo para cerrarla.
+ *  Se arrastra desde la franja de arriba (el asa) siempre, y desde el contenido solo si está arriba del todo
+ *  y el dedo baja; así no se pelea con el scroll. No arrastra desde deslizadores, campos de texto ni tiras horizontales. */
+function dragToClose(wrap, onClose) {
+  const sh = wrap.querySelector('.sheet'), body = wrap.querySelector('.sheet-body'), bg = wrap.querySelector('.sheet-bg');
+  let y0 = 0, x0 = 0, t0 = 0, mode = '', fromTop = false, dy = 0, lastY = 0, lastT = 0, v = 0;
+  const blocked = (el) => {
+    if (el.closest('input[type=range], textarea, select, [data-nodrag], canvas')) return true;
+    for (let n = el; n && n !== sh; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+    return false;
+  };
+  sh.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { mode = 'no'; return; }
+    const t = e.touches[0];
+    y0 = lastY = t.clientY; x0 = t.clientX; t0 = lastT = e.timeStamp; dy = 0; v = 0;
+    fromTop = t.clientY - sh.getBoundingClientRect().top < 48;
+    mode = (!fromTop && blocked(e.target)) ? 'no' : '';
+  }, { passive: true });
+  sh.addEventListener('touchmove', (e) => {
+    if (mode === 'no' || mode === 'scroll') return;
+    const t = e.touches[0];
+    const mx = t.clientX - x0, my = t.clientY - y0;
+    if (!mode) {
+      if (Math.abs(my) < 8 && Math.abs(mx) < 8) return;
+      // solo cuenta un gesto claramente vertical y hacia abajo; y desde el contenido, solo si está arriba del todo
+      if (Math.abs(my) > Math.abs(mx) && my > 0 && (fromTop || body.scrollTop <= 0)) { mode = 'drag'; sh.style.transition = 'none'; }
+      else { mode = 'scroll'; return; }
+    }
+    e.preventDefault();
+    dy = Math.max(0, my);
+    sh.style.transform = `translateY(${dy}px)`;
+    bg.style.opacity = String(Math.max(0, 1 - dy / 500));
+    const dt = e.timeStamp - lastT; if (dt > 0) v = (t.clientY - lastY) / dt;
+    lastY = t.clientY; lastT = e.timeStamp;
+  }, { passive: false });
+  const end = () => {
+    if (mode !== 'drag') { mode = ''; return; }
+    mode = '';
+    sh.style.transition = '';
+    bg.style.opacity = '';
+    if (dy > 110 || v > 0.6) { sh.style.transform = ''; onClose(); }
+    else sh.style.transform = '';
+  };
+  sh.addEventListener('touchend', end);
+  sh.addEventListener('touchcancel', end);
 }
 
 export function confirmSheet(title, text, { ok = 'Aceptar', cancel = 'Cancelar', danger = false } = {}) {
