@@ -50,7 +50,7 @@ export const DOCS = {
 <li>Los reportes se conservan anonimizados si borras tu cuenta.</li>
 </ul>
 <h3>Con quién</h3>
-<p>Usamos <b>Cloudflare</b> como encargado del tratamiento para alojar la web y los datos. El audio en directo viaja directamente entre móviles (WebRTC) y usa servidores STUN públicos de Google solo para establecer la conexión. No vendemos ni cedemos tus datos.</p>
+<p>Usamos <b>Cloudflare</b> como encargado del tratamiento para alojar la web y los datos. El audio en directo viaja directamente entre móviles (WebRTC) y usa servidores STUN públicos de Google solo para establecer la conexión. Si la conexión directa no es posible, el audio puede pasar, cifrado y sin guardarse, por un servidor de retransmisión de Cloudflare. No vendemos ni cedemos tus datos.</p>
 <h3>Si entras con Google</h3>
 <p>Es opcional. Si eliges «Entrar con Google», Google nos confirma que la cuenta es tuya y guardamos <b>solo un código cifrado</b> que la identifica, para reconocerte en tus otros aparatos. <b>No guardamos tu correo, ni tu nombre de Google, ni tu foto</b>, ni accedemos a nada más de tu cuenta. Puedes desunirla cuando quieras en Perfil; al borrar tus datos también se borra. El inicio de sesión lo gestiona Google según su propia política de privacidad.</p>
 <h3>Grabaciones compartidas en privado</h3>
@@ -59,6 +59,7 @@ export const DOCS = {
 <p>Puedes acceder, rectificar, suprimir, oponerte, limitar y portar tus datos. Desde <b>Perfil</b> tienes "Descargar mis datos" y "Borrar todos mis datos". Para lo demás, escribe a <b>${MAIL}</b>. Si no te atendemos bien, puedes reclamar ante la <b>Agencia Española de Protección de Datos</b> (aepd.es).</p>
 <h3>Qué se guarda en tu aparato</h3>
 <p>Tus <b>grabaciones sin publicar</b>${LIMITS.DRAFT_DAYS ? ` (se borran solas a los ${LIMITS.DRAFT_DAYS} días)` : ''}, tus <b>podcasts privados</b>, los <b>sonidos y música</b> que añadas y tus <b>ajustes</b> se quedan en tu aparato (almacenamiento del navegador) y no se suben salvo que publiques, con una excepción: si usas la app en dos aparatos (móvil y ordenador), lo que pasas de uno a otro (una grabación, tus sonidos propios) viaja cifrado y espera en nuestro servidor <b>solo hasta que el otro aparato lo recoge</b>, y entonces se borra. Tus favoritos de la botonera se guardan en tu cuenta para verlos en todos tus aparatos. Si borras los datos del navegador, se borran. Al cambiar de móvil, usa "Exportar copia" e "Importar copia".</p>
+<p>Si invitas a alguien al micro en un directo con grabación, su móvil guarda además <b>una copia de su propia voz</b>, solo en su aparato, como seguro por si se corta la conexión. No se sube ni se publica sin que esa persona lo decida.</p>
 <h3>Cookies y almacenamiento</h3>
 <p>No usamos cookies de seguimiento, publicidad ni analítica. Solo guardamos en tu dispositivo lo imprescindible para que funcione (tu identidad, tus ajustes y tus archivos privados). Por eso no te mostramos un banner de cookies.</p>`,
   },

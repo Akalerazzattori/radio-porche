@@ -296,13 +296,14 @@ export class Hub extends DurableObject {
     const out = [...new Set(arr)].slice(0, 3);
     return out.length ? out.join(',') : 'otros';
   }
-  /** Feed RSS del programa (formato de podcast con etiquetas de Apple): Spotify, Apple Podcasts, iVoox… lo leen solos. */
+  /** Feed RSS del programa (formato de podcast con etiquetas de Apple): Spotify, Apple Podcasts, iVoox… lo leen solos.
+   * Solo MP3/M4A: los episodios antiguos en WebM/Ogg no los admiten los directorios y se quedan fuera del feed. */
   programRss(id) {
     const r = this.one('SELECT * FROM programs WHERE id=? AND hidden=0', id);
     if (!r) return err(404, 'No existe');
     const porch = this.one('SELECT name, slug FROM porches WHERE id=?', r.porch_id) || {};
     const owner = this.one('SELECT name FROM identities WHERE device_id=?', r.owner)?.name || porch.name || 'Radio Porche';
-    const eps = this.all('SELECT * FROM podcasts WHERE program_id=? AND hidden=0 ORDER BY created DESC LIMIT 300', r.id);
+    const eps = this.all("SELECT * FROM podcasts WHERE program_id=? AND hidden=0 AND mime IN ('audio/mpeg','audio/mp4') ORDER BY created DESC LIMIT 300", r.id);
     const B = PUBLIC_ORIGIN;
     const x = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
     const ITUNES = { humor: 'Comedy', charla: 'Society &amp; Culture', musica: 'Music', deportes: 'Sports', actualidad: 'News', cultura: 'Arts', historias: 'Society &amp; Culture', barrio: 'Society &amp; Culture', cine: 'TV &amp; Film', tecnologia: 'Technology', gastronomia: 'Arts', otros: 'Society &amp; Culture' };
