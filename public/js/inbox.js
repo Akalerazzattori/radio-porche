@@ -45,7 +45,7 @@ export async function sendRecording(rec, to = OTHER, { quiet = false } = {}) {
   if (!session.token || !rec?.blob) return false;
   try {
     await upload('rec', rec, to);
-    if (!quiet) toast(`Enviada a tu ${to}. Aparecerá en Grabaciones en cuanto lo abras.`, 'good');
+    if (!quiet) toast(`Enviada a tu ${to}. Aparecerá en Pendientes (Mi porche → Programas) en cuanto lo abras.`, 'good');
     return true;
   } catch (e) {
     toast(e instanceof ApiError && e.status === 413 ? e.message : `No se ha podido enviar a tu ${to}: ${e.message}`, 'bad');

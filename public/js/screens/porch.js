@@ -12,7 +12,7 @@ import { makeCtl, onPreview, stopPreview, previewKey, cueSource } from '../cabin
 import { loadStandard } from '../audio/sounds.js';
 import { mountShareCard, stopShare } from '../screenshare.js';
 import { getPref, setPref } from '../inbox.js';
-import { myPrograms, programSheet, programPickerHtml } from '../programs.js';
+import { myPrograms, ensureProgram, programSheet, programPickerHtml } from '../programs.js';
 
 export async function render(view, [slug], ctx) {
   const params = new URLSearchParams(location.search);
@@ -474,6 +474,7 @@ function buildGreenRoom(view, porch, ctx) {
   let programs = [];
   async function paintProgs(force = false) {
     programs = await myPrograms(force);
+    if (!programs.length) programs = await ensureProgram();
     if (!programs.some((p) => p.id === programId)) programId = programs[0]?.id || '';
     mount($el('progs'), programPickerHtml(programs, programId));
   }
@@ -680,7 +681,7 @@ function buildBooth(view, porch, ctx) {
     if (rec) {
       pr.innerHTML = `<span class="muted">Grabando · Parte ${rec.part}</span><span class="mono ${rec.elapsed > LIMITS.WARN_1_MIN * 60 ? 'red-t' : 'muted'}">${fmtTime(rec.elapsed)} / ${LIMITS.MAX_PART_MIN}:00</span><span class="muted">${live.counts.listeners} oyentes</span>`;
     } else if (ctl.partClosed()) {
-      pr.innerHTML = `<span class="muted">Parte guardada en Grabaciones.</span><button class="btn sm yellow" data-act="nextpart">Grabar Parte ${ctl.lastPart() + 1}</button>`;
+      pr.innerHTML = `<span class="muted">Parte guardada en Pendientes.</span><button class="btn sm yellow" data-act="nextpart">Grabar Parte ${ctl.lastPart() + 1}</button>`;
     } else pr.innerHTML = `<span class="muted">${s.mode === 'ensayo' ? 'Ensayo privado · no se graba' : s.mode === 'rec' ? 'No se está grabando' : 'Solo directo · no se graba'}</span><span class="muted">${live.counts.listeners} oyentes</span>`;
     view.querySelectorAll('[data-act=pause]').forEach((b) => { if (!b.closest('.pause-ban')) mount(b, s.paused ? 'Reanudar' : 'Pausa'); });
     view.querySelector('[data-q=selfmute]').classList.toggle('on', ctl.selfMuted());
@@ -1050,7 +1051,7 @@ function buildBooth(view, porch, ctx) {
         const min = LIMITS.MIN_PUBLISH_MIN;
         let msg = 'Los oyentes dejarán de oírte.';
         if (rec) {
-          msg = 'Los oyentes dejarán de oírte. La grabación se guarda en Mi porche → Grabaciones, en el aparato que emite.';
+          msg = 'Los oyentes dejarán de oírte. La grabación se guarda en Mi porche → Programas (Pendientes), en el aparato que emite.';
           if (rec.elapsed < min * 60) msg += ` Ojo: esta parte dura ${fmtTime(rec.elapsed)}. Con menos de ${min} minutos no podrás publicarla, solo guardarla en privado.`;
         }
         if (!(await confirmSheet('¿Terminar la emisión?', msg, { ok: 'Fin emisión', danger: true }))) return;
@@ -1058,7 +1059,7 @@ function buildBooth(view, porch, ctx) {
         await live.endBroadcast(true);
         const parts = live.recParts.slice();
         live.disconnect();
-        if (parts.length) { toast('Guardado en Grabaciones', 'good'); ctx.go(`/editor/${parts[0].id}`); }
+        if (parts.length) { toast('Guardado en Pendientes', 'good'); ctx.go(`/editor/${parts[0].id}`); }
         else ctx.go('/mi-porche');
         break;
       }

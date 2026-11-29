@@ -74,3 +74,9 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 ## Portadas legibles y tiras (29-nov, 2)
 - `epArt(p)` (common.js): portada HTML (foto limpia + fecha + «Programa · Ep. N» + título con tamaño según longitud, hasta 3 líneas). Se usa en la pantalla grande y en las tarjetas de las tiras horizontales (en las estrechas solo título). La portada con texto del servidor (RSS) ahora admite 3 líneas y letra más grande.
 - `.hrow` tenía `scroll-snap` sin `scroll-padding`: en iPhone la primera tarjeta quedaba pegada al borde y se cortaba 16 px. Arreglado con `scroll-padding: 0 16px`. SW rp-v52.
+
+## Programas como centro (29-nov, 3)
+- **Toda grabación va a un programa**: `ensureProgram()` (programs.js) crea «Programa de <nombre>» si no hay ninguno (al entrar al estudio o al publicar). Se quitó «Sin programa» del selector. Episodios antiguos «sueltos» siguen existiendo (etiqueta «Suelto»).
+- **Pestaña Grabaciones eliminada**: los pendientes de publicar (borradores de este aparato, IndexedDB) salen arriba en **Programas** («Pendientes de publicar · N») y la pestaña lleva un numerito. `?tab=grabaciones` redirige a Programas. Los textos que decían «Grabaciones» ahora dicen «Pendientes».
+- **Bug de «Programas no se actualiza»**: `myPrograms(true)` no averiguaba el porche si `session.porchId` aún no estaba (carga en frío) y devolvía lista vacía. Corregido.
+- **Portadas**: un programa nuevo sin escena/foto elegida **copia la portada del porche** (servidor, `POST /api/programs` sin `scene`); después son independientes. En editar episodio, lo normal es «Usar la portada del programa»; subir otra foto/ilustración queda plegado en «Otra foto distinta…». Las tarjetas estrechas de las tiras muestran fecha y «Programa · Ep.» en pequeño. SW rp-v53.

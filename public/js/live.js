@@ -483,7 +483,7 @@ export const live = {
     this.fxPlaying.clear();
     const studio = this.studio, mixer = this.mixer, voice = this.voice;
     this.studio = null; this.mixer = null; this.voice = null;
-    const saving = this.rec ? this.stopRecorder(true).then((it) => { if (it) toast(`Parte ${it.part} guardada en Grabaciones de este aparato.`, 'good'); }) : Promise.resolve();
+    const saving = this.rec ? this.stopRecorder(true).then((it) => { if (it) toast(`Parte ${it.part} guardada en Pendientes de este aparato.`, 'good'); }) : Promise.resolve();
     return saving.catch(() => {}).finally(() => { studio?.closeAll(); mixer?.destroy(); voice?.stop(); });
   },
 

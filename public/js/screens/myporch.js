@@ -1,4 +1,4 @@
-// Mi porche: ir al camerino, grabaciones (borradores y privados), publicados (editar),
+// Mi porche: ir al estudio, Programas (pendientes de publicar + programas + episodios publicados), botonera y porche.
 // sonidos propios (efectos, música de fondo, canciones) y datos del porche.
 import { api, session } from '../api.js';
 import { LIMITS, SOUND_TABS, minPublishSec } from '../config.js';
@@ -24,7 +24,8 @@ export async function render(view, _p, { go }) {
   try { me = await api('/api/me'); } catch (e) { mount(view, html`<section class="screen"><div class="top">${brandHead('Mi porche')}</div><p class="muted">${e.message}</p></section>`); return; }
   let porch = me.porch;
   const params = new URLSearchParams(location.search);
-  let tab = params.get('tab') || 'grabaciones';
+  let tab = params.get('tab') || 'publicados';
+  if (tab === 'grabaciones') tab = 'publicados'; // los pendientes viven ahora en Programas
   if (!porch) {
     mount(view, html`<section class="screen"><div class="top">${brandHead('Mi porche')}</div>
       <div class="empty fill"><img src="/img/scenes/escena-1.webp" alt=""><p>Aún no tienes porche.</p><button class="btn red big" data-act="create">Crear mi porche</button></div></section>`);
@@ -44,7 +45,7 @@ export async function render(view, _p, { go }) {
         ? html`<a class="btn red big" href="/porche/${porch.slug}">${icon('radio')} Estás en el aire · volver al estudio</a>`
         : html`<a class="btn red big" href="/porche/${porch.slug}">${icon('mic')} Ir al estudio</a>`}
       <div class="seg">
-        <button data-tab="grabaciones">Grabaciones</button><button data-tab="publicados">Programas</button><button data-tab="sonidos">Botonera</button><button data-tab="porche">Porche</button>
+        <button data-tab="publicados">Programas<span class="tab-badge" data-el="badge" hidden></span></button><button data-tab="sonidos">Botonera</button><button data-tab="porche">Porche</button>
       </div>
       <div class="fill scroll" data-el="panel"></div>
     </section>`);
@@ -56,7 +57,6 @@ export async function render(view, _p, { go }) {
     stopPrev?.();
     history.replaceState(history.state, '', `/mi-porche?tab=${t}`);
     view.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-    if (t === 'grabaciones') await recordingsTab();
     if (t === 'publicados') await publishedTab();
     if (t === 'sonidos') await soundsTab();
     if (t === 'porche') porchTab();
@@ -64,14 +64,23 @@ export async function render(view, _p, { go }) {
   view.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
   view.querySelector('[data-act=share]').onclick = () => shareUrl(`${location.origin}/porche/${porch.slug}`, porch.name);
 
-  // ---------- Grabaciones (en el móvil). Toca la foto o el título para escucharla aquí mismo.
+  // ---------- Pendientes de publicar (grabaciones de este aparato), dentro de Programas. Toca la foto o el título para escucharla aquí mismo.
+  const pendEl = () => panel.querySelector('[data-el=pend]');
+  function setBadge(n) { const b = view.querySelector('[data-el=badge]'); if (b) { b.textContent = n; b.hidden = !n; } }
+  db.all('recordings').then((l) => setBadge(l.length)).catch(() => {});
   let recAudio = null, recPlaying = null, recRaf = 0;
   function stopRec() { try { recAudio?.pause(); } catch {} if (recAudio?.src) URL.revokeObjectURL(recAudio.src); recAudio = null; recPlaying = null; cancelAnimationFrame(recRaf); }
-  async function recordingsTab() {
+  async function recordingsTab(target = pendEl()) {
+    if (!target) return;
     stopRec();
     const list = (await db.all('recordings')).sort((a, b) => b.created - a.created);
     const shared = (r) => r.shareKey && r.shareExp > Date.now();
-    mount(panel, html`<div class="list">
+    if (!list.length) { target.innerHTML = ''; setBadge(0); return; }
+    setBadge(list.length);
+    const progs = await myPrograms().catch(() => []);
+    const progOf = (r) => progs.find((x) => x.id === r.programId)?.name || '';
+    mount(target, html`<div class="list">
+      <div class="h3">Pendientes de publicar · ${list.length}</div>
       <div class="banner yellow small">${icon('lock')} Solo las ves tú hasta que las publiques como podcast${LIMITS.DRAFT_DAYS ? ` (se borran solas a los ${LIMITS.DRAFT_DAYS} días)` : ''}.</div>
       ${list.length ? list.map((r) => html`
         <div class="item rec-row" data-play="${r.id}">
@@ -79,6 +88,7 @@ export async function render(view, _p, { go }) {
             <div class="thumb-play"><img class="rec-thumb" src="${recordingThumb(r)}" alt=""><span class="pp" data-pp="${r.id}">${icon('play')}</span></div>
             <div class="grow">
               <div class="row gap-s"><div class="t ellip">${r.title}${r.part > 1 ? ` · Parte ${r.part}` : ''}</div><button class="mini-ic" data-det="${r.id}" aria-label="Cambiar título y foto">${icon('edit')}</button></div>
+              ${progOf(r) ? html`<div class="m yellow-t ellip">${progOf(r)}</div>` : ''}
               <div class="m">${fmtDur(r.duration)} · ${fmtDate(r.created)}${r.from ? ` · llegó de tu ${r.from}` : ''}</div>
               ${r.partial ? html`<div class="m orange-t">${live.rec?.id === r.id ? 'Grabando ahora…' : 'La emisión se cortó: guardada hasta aquí'}</div>` : ''}
               ${shared(r) ? html`<div class="m yellow-t">${icon('share')} Compartida en privado hasta el ${fmtDate(r.shareExp)}</div>` : ''}
@@ -93,25 +103,25 @@ export async function render(view, _p, { go }) {
             <button class="ra ${shared(r) ? 'on' : ''}" data-share="${r.id}">${icon('share')}<span>${shared(r) ? 'Compartida' : 'Compartir'}</span></button>
             ${r.duration >= minPublishSec(r) ? html`<a class="ra pub" href="/editor/${r.id}?publicar=1">${icon('upload')}<span>Publicar</span></a>` : html`<button class="ra pub off" data-whypub="${r.clipOf ? 'clip' : 'rec'}">${icon('upload')}<span>Publicar</span></button>`}
           </div>
-        </div>`) : html`<div class="empty"><img src="/img/scenes/escena-2.webp" alt=""><p>Aún no hay grabaciones. Sal al aire en modo <b>Directo + grabación</b> y aparecerán aquí.</p></div>`}
+        </div>`) : ''}
     </div>`);
     const paintPP = () => {
-      panel.querySelectorAll('[data-pp]').forEach((el) => mount(el, icon(recPlaying === el.dataset.pp && recAudio && !recAudio.paused ? 'pause' : 'play')));
+      target.querySelectorAll('[data-pp]').forEach((el) => mount(el, icon(recPlaying === el.dataset.pp && recAudio && !recAudio.paused ? 'pause' : 'play')));
     };
-    panel.onclick = async (e) => {
+    target.onclick = async (e) => {
       if (e.target.closest('a')) return;
       const wp = e.target.closest('[data-whypub]');
       if (wp) return toast(wp.dataset.whypub === 'clip' ? 'Un clip necesita al menos 20 segundos para publicarse. Este puedes compartirlo en privado.' : `Para publicar como podcast hace falta un mínimo de ${LIMITS.MIN_PUBLISH_MIN} minutos. Esta puedes compartirla en privado.`);
       const sh = e.target.closest('[data-share]');
       if (sh) return shareRecording(list.find((x) => x.id === sh.dataset.share));
       const d = e.target.closest('[data-det]');
-      if (d) { const r = list.find((x) => x.id === d.dataset.det); if ((await recordingDetailsSheet(r)) === 'ok') recordingsTab(); return; }
+      if (d) { const r = list.find((x) => x.id === d.dataset.det); if ((await recordingDetailsSheet(r)) === 'ok') recordingsTab(target); return; }
       const del = e.target.closest('[data-del]');
       if (del) {
         const r = list.find((x) => x.id === del.dataset.del);
         if (!(await confirmSheet('¿Borrar esta grabación?', 'Se borra de este aparato y no se puede recuperar. Si la habías pasado a tu otro aparato, allí sigue.', { ok: 'Borrar', danger: true }))) return;
         if (shared(r)) { try { await api(`/api/cloud/share/${r.shareKey}/delete`, { method: 'POST', body: {} }); } catch {} }
-        stopRec(); await db.del('recordings', r.id); recordingsTab(); return;
+        stopRec(); await db.del('recordings', r.id); recordingsTab(target); return;
       }
       const snd = e.target.closest('[data-send]');
       if (snd) {
@@ -121,7 +131,7 @@ export async function render(view, _p, { go }) {
           <p>Tus grabaciones viven en el aparato donde se grabaron. Si prefieres recortar y publicar «<b>${r.title}</b>» desde tu ${OTHER}, te enviamos una copia.</p>
           <ol class="steps-list small">
             <li>Pulsa <b>Enviar a mi ${OTHER}</b>.</li>
-            <li>En tu ${OTHER}, abre Radio Porche y ve a <b>Mi porche → Grabaciones</b>: aparecerá ahí.</li>
+            <li>En tu ${OTHER}, abre Radio Porche y ve a <b>Mi porche → Programas</b>: aparecerá ahí.</li>
             <li>Recórtala y publícala desde allí. Al publicarla en uno, se quita sola del otro.</li>
           </ol>
           <p class="muted tiny">Aquí también se queda. La copia espera en nuestro servidor solo hasta que tu ${OTHER} la recoge, y entonces se borra. Tu ${OTHER} tiene que estar vinculado (Perfil → Vincular otro aparato).</p>
@@ -157,7 +167,7 @@ export async function render(view, _p, { go }) {
         if (v === 'again') { if (!r.shareCover) await sendCover(r.shareKey); return shareUrl(link(r.shareKey), r.title); }
         if (v === 'stop') {
           try { await api(`/api/cloud/share/${r.shareKey}/delete`, { method: 'POST', body: {} }); } catch {}
-          delete r.shareKey; delete r.shareExp; await db.put('recordings', r); toast('Ya no se puede escuchar con ese enlace'); recordingsTab();
+          delete r.shareKey; delete r.shareExp; await db.put('recordings', r); toast('Ya no se puede escuchar con ese enlace'); recordingsTab(target);
         }
         return;
       }
@@ -179,7 +189,7 @@ export async function render(view, _p, { go }) {
         r.shareKey = res.key; r.shareExp = res.exp; r.shareCover = false;
         await db.put('recordings', r);
         await sendCover(res.key);
-        recordingsTab();
+        recordingsTab(target);
         await shareUrl(link(res.key), `${r.title} · ${porch?.name || 'Radio Porche'}`);
       } catch (e) { toast(e.message || 'No se ha podido crear el enlace', 'bad'); }
     }
@@ -192,8 +202,8 @@ export async function render(view, _p, { go }) {
       recAudio.onpause = recAudio.onplay = () => paintPP();
       try { await recAudio.play(); } catch { toast('No se puede reproducir en este navegador', 'bad'); return false; }
       paintPP();
-      const bar = panel.querySelector(`[data-prog="${id}"]`);
-      const tm = panel.querySelector(`[data-time="${id}"]`);
+      const bar = target.querySelector(`[data-prog="${id}"]`);
+      const tm = target.querySelector(`[data-time="${id}"]`);
       const loop = () => {
         if (!recAudio || recPlaying !== id) return;
         const d = recAudio.duration && isFinite(recAudio.duration) ? recAudio.duration : r.duration;
@@ -205,7 +215,7 @@ export async function render(view, _p, { go }) {
       return true;
     }
     // Línea de tiempo: tocar o arrastrar para ir a cualquier minuto (si no suena, empieza a sonar ahí)
-    panel.querySelectorAll('[data-prog]').forEach((bar) => {
+    target.querySelectorAll('[data-prog]').forEach((bar) => {
       const seek = async (e) => {
         const id = bar.dataset.prog;
         const r = list.find((x) => x.id === id);
@@ -215,7 +225,7 @@ export async function render(view, _p, { go }) {
         const d = recAudio.duration && isFinite(recAudio.duration) ? recAudio.duration : r.duration;
         recAudio.currentTime = k * d;
         setPct(bar, '--p', k * 100);
-        const tm = panel.querySelector(`[data-time="${id}"]`); if (tm) tm.textContent = `${fmtTime(recAudio.currentTime)} / ${fmtTime(d)}`;
+        const tm = target.querySelector(`[data-time="${id}"]`); if (tm) tm.textContent = `${fmtTime(recAudio.currentTime)} / ${fmtTime(d)}`;
       };
       bar.addEventListener('pointerdown', (e) => { e.stopPropagation(); bar.setPointerCapture(e.pointerId); seek(e); bar.onpointermove = (ev) => recAudio && seek(ev); });
       bar.addEventListener('pointerup', () => { bar.onpointermove = null; });
@@ -230,6 +240,7 @@ export async function render(view, _p, { go }) {
     try { [r, programs, cats] = await Promise.all([api('/api/mine'), myPrograms(true), getCategories()]); } catch (e) { panel.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
     const epLabel = (p) => (p.episode ? `Ep. ${p.episode}` : 'Suelto') + (p.part > 1 ? ` · Parte ${p.part}` : '');
     mount(panel, html`<div class="list">
+      <div data-el="pend"></div>
       <div class="row between"><div class="h3">Tus programas · ${programs.length}</div><button class="btn sm yellow" data-act="newprog">${icon('plus')} Nuevo programa</button></div>
       ${programs.length ? html`<div class="prog-grid">${programs.map((p) => html`
         <div class="prog-card">
@@ -251,9 +262,10 @@ export async function render(view, _p, { go }) {
             <div class="row between mt-s"><div class="m ep-stats"><span>${icon('hp')} ${p.listens}</span><span>${icon('heart')} ${p.likes}</span><span>${icon('chat')} ${p.comments}</span></div><button class="btn sm ghost" data-edit="${p.id}">${icon('edit')} Editar</button></div>
             ${p.hidden ? html`<div class="m red-t">Oculto por reportes (solo lo ves tú).</div>` : ''}
           </div>
-        </div>`) : html`<div class="empty"><p>Aún no has publicado nada. En <b>Grabaciones</b>, pulsa <b>Publicar</b>.</p></div>`}
+        </div>`) : html`<div class="empty"><p>Aún no has publicado nada. En <b>Pendientes de publicar</b> (arriba), pulsa <b>Publicar</b>.</p></div>`}
     </div>`);
     panel.querySelectorAll('.progress').forEach((el) => setPct(el, '--p', Number(el.dataset.p)));
+    recordingsTab(pendEl());
     panel.onclick = async (e) => {
       if (e.target.closest('[data-act=newprog]')) { if (await programSheet()) publishedTab(); return; }
       // «Nuevo capítulo»: abre el Estudio con este programa ya elegido
@@ -272,8 +284,12 @@ export async function render(view, _p, { go }) {
     const s = sheet(html`
       <h2 class="h2">Editar episodio</h2>
       <div class="h3">Portada</div>
-      <div class="row gap"><img class="ep-cover" data-el="cprev" src="${podcastCover(p)}" alt=""><div class="col gap-s grow"><button class="btn sm yellow" data-pc>${icon('radio')} Foto del programa</button><label class="btn sm ghost">${icon('camera')} Subir una foto<input type="file" accept="image/*" hidden data-el="cfile"></label><div class="muted tiny">O elige una ilustración:</div></div></div>
+      <div class="row gap"><img class="ep-cover" data-el="cprev" src="${podcastCover(p)}" alt=""><div class="col gap-s grow"><button class="btn sm yellow" data-pc>${icon('radio')} Usar la portada del programa</button><button class="btn sm ghost" data-a="other">${icon('camera')} Otra foto distinta…</button><div class="muted tiny">Lo normal es que todos los episodios usen la del programa; solo cambia el texto.</div></div></div>
+      <div data-el="other" hidden>
+      <label class="btn sm ghost">${icon('camera')} Subir una foto<input type="file" accept="image/*" hidden data-el="cfile"></label>
+      <div class="muted tiny">O elige una ilustración:</div>
       <div class="scene-pick">${SCENES.map((u, i) => html`<button data-sc="${i + 1}" class="${!p.hasCover && (p.scene || 1) === i + 1 ? 'on' : ''}" aria-label="Ilustración ${i + 1}"><img src="${u}" alt=""></button>`)}</div>
+      </div>
       <label class="field">Título<input class="input" name="title" maxlength="${LIMITS.TITLE_MAX}" value="${p.title}"></label>
       <label class="field">Descripción<textarea class="input" name="desc" maxlength="${LIMITS.DESC_MAX}" rows="3">${p.description}</textarea></label>
       <div class="h3">Programa</div>
@@ -316,6 +332,7 @@ export async function render(view, _p, { go }) {
           }
           const b = e.target.closest('[data-a]');
           if (!b) return;
+          if (b.dataset.a === 'other') { const o = a.el.querySelector('[data-el=other]'); o.hidden = !o.hidden; return; }
           if (b.dataset.a === 'addchap') a.el.querySelector('[data-el=chaps]').insertAdjacentHTML('beforeend', '<div class="row gap-s"><input class="input mono" data-ct placeholder="12:30" maxlength="8"><input class="input" data-cn placeholder="Título del capítulo" maxlength="60"></div>');
           if (b.dataset.a === 'save') {
             const chapters = [...a.el.querySelectorAll('[data-el=chaps] > div')].map((row) => {
@@ -506,7 +523,7 @@ export async function render(view, _p, { go }) {
   }
 
   show(tab);
-  const onInbox = () => { if (tab === 'grabaciones' && !recPlaying) recordingsTab(); if (tab === 'sonidos') soundsTab(); };
+  const onInbox = () => { if (tab === 'publicados' && !recPlaying) recordingsTab(); if (tab === 'sonidos') soundsTab(); };
   window.addEventListener('rp:inbox', onInbox);
   pickup();
   return () => { stopRec(); stopPrev(); window.removeEventListener('rp:inbox', onInbox); };

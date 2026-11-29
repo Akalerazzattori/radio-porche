@@ -820,6 +820,11 @@ export class Hub extends DurableObject {
       const id = randomId(7);
       this.run('INSERT INTO programs (id,porch_id,owner,name,description,category,scene,created,feed_email) VALUES (?,?,?,?,?,?,?,?,?)',
         id, pr.id, me, name, cleanText(b.description, LIMITS.DESC_MAX, { multiline: true }), this.cleanCategories(b.categories ?? b.category), cleanInt(b.scene, 1, SCENE_COUNT, pr.scene || 1), now(), cleanEmail(b.feedEmail));
+      // Sin escena ni foto elegida: el programa nace con una copia de la portada del porche (después son independientes)
+      if (b.scene == null && pr.has_cover) {
+        const d = this.getChunk(pr.id, 'p', 0);
+        if (d) { this.putBlob(id, 'g', d); this.run('UPDATE programs SET has_cover=1 WHERE id=?', id); }
+      }
       return json({ program: this.programPublic(this.one('SELECT * FROM programs WHERE id=?', id), me) });
     }
     if ((mm = /^\/api\/programs\/([A-Za-z0-9_-]+)\/edit$/.exec(p)) && m === 'POST') {

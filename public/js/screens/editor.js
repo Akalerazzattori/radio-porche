@@ -12,7 +12,7 @@ import { sendDelete, pickup } from '../inbox.js';
 import { audioCtx } from '../audio/voice.js';
 import { renderSegments, mixToMono, encodeBest, canEncodeOpus, normalizeEpisode, encodeMp3 } from '../audio/encode.js';
 import { composeCover, cleanPhoto, SCENES, shrinkPhoto } from '../cover.js';
-import { myPrograms, programSheet, programPickerHtml, programCover } from '../programs.js';
+import { myPrograms, ensureProgram, programSheet, programPickerHtml, programCover } from '../programs.js';
 
 const SR = 24000; // suficiente para voz y música de fondo, y ligero en memoria
 
@@ -378,15 +378,15 @@ export async function render(view, [id], { go }) {
 
   view.querySelector('[data-act=back]').onclick = async () => {
     stopPlay();
-    if (isEdited() && !(await confirmSheet('¿Salir sin guardar los cortes?', 'La grabación sigue en Grabaciones tal como estaba.', { ok: 'Salir', cancel: 'Seguir editando' }))) return;
-    go('/mi-porche?tab=grabaciones');
+    if (isEdited() && !(await confirmSheet('¿Salir sin guardar los cortes?', 'La grabación sigue en Pendientes tal como estaba.', { ok: 'Salir', cancel: 'Seguir editando' }))) return;
+    go('/mi-porche?tab=publicados');
   };
   view.querySelector('[data-act=details]').onclick = async () => {
     if ((await recordingDetailsSheet(rec)) === 'ok') $el('title').textContent = `${rec.title} ✎`;
   };
   view.querySelector('[data-act=delete]').onclick = async () => {
     if (!(await confirmSheet('¿Borrar la grabación?', `Se borra de este ${DEVICE_KIND} para siempre.`, { ok: 'Borrar', danger: true }))) return;
-    stopPlay(); await db.del('recordings', rec.id); toast('Borrada'); go('/mi-porche?tab=grabaciones');
+    stopPlay(); await db.del('recordings', rec.id); toast('Borrada'); go('/mi-porche?tab=publicados');
   };
   view.querySelector('[data-act=private]').onclick = async () => {
     stopPlay();
@@ -395,7 +395,7 @@ export async function render(view, [id], { go }) {
       const r = isEdited() ? await rendered((k) => ps.set(k)) : { blob: rec.blob, duration: finalLen() };
       const stored = (await db.get('recordings', rec.id)) || rec;
       await db.put('recordings', { ...stored, kind: 'private', blob: r.blob, mime: r.blob.type, duration: r.duration, chapters: finalChapters() });
-      ps.close(); toast(`Guardado en privado (solo en este ${DEVICE_KIND}). Puedes volver a editarlo cuando quieras.`, 'good'); go('/mi-porche?tab=grabaciones');
+      ps.close(); toast(`Guardado en privado (solo en este ${DEVICE_KIND}). Puedes volver a editarlo cuando quieras.`, 'good'); go('/mi-porche?tab=publicados');
     } catch (e) { ps.close(); toast('No se ha podido guardar: ' + e.message, 'bad'); }
   };
   view.querySelector('[data-act=publish]').onclick = async () => {
@@ -425,7 +425,7 @@ export async function render(view, [id], { go }) {
         a.el.addEventListener('click', (e) => { if (!ready && e.target.closest('[data-a=go]')) toast('Un segundo, preparando…'); });
         const tsReady = turnstileWidget(a.el.querySelector('.ts')).then((f) => (getTs = f));
         let programs = [];
-        try { programs = await myPrograms(); } catch {}
+        try { programs = await myPrograms(); if (!programs.length) programs = await ensureProgram(); } catch {}
         let programId = rec.programId && programs.some((p) => p.id === rec.programId) ? rec.programId : programs[0]?.id || '';
         const progsEl = a.el.querySelector('[data-el=progs]');
         const paintProgs = () => mount(progsEl, programPickerHtml(programs, programId));

@@ -50,7 +50,7 @@ export function programCover(p) {
 
 let mineCache = null;
 export async function myPrograms(force = false) {
-  if (!session.porchId && !force) {
+  if (!session.porchId) {
     try { const me = await api('/api/me'); session.update({ porchId: me.porch?.id || null }); } catch {}
   }
   if (!session.porchId) return [];
@@ -60,10 +60,23 @@ export async function myPrograms(force = false) {
   return mineCache;
 }
 
+/** Toda grabación va a un programa: si aún no tienes ninguno, se crea «Programa de <tu nombre>» (luego lo renombras). */
+export async function ensureProgram() {
+  const list = await myPrograms();
+  if (list.length) return list;
+  try {
+    const me = await api('/api/me');
+    const who = session.name || me.porch?.name || 'mi porche';
+    await api('/api/programs', { method: 'POST', body: { name: `Programa de ${who}`.slice(0, 60), description: '', categories: [] } });
+    mineCache = null;
+    return await myPrograms(true);
+  } catch { return list; }
+}
+
 /** Crear o editar un programa. Devuelve el programa guardado (o null). */
 export async function programSheet(existing = null) {
   const cats = await getCategories();
-  let scene = existing?.scene || 1, photo = null;
+  let scene = existing?.scene || 1, photo = null, touched = false;
   const s = sheet(html`
     <h2 class="h2">${existing ? 'Editar programa' : 'Nuevo programa'}</h2>
     <p class="muted small">Un programa es tu "show": por ejemplo «La noche del porche». Cada vez que lo emites y publicas, es un episodio nuevo.</p>
@@ -78,7 +91,8 @@ export async function programSheet(existing = null) {
     <div class="h3">Categorías</div>
     <button class="btn ghost cat-btn" data-a="cats"><span class="grow ellip" data-el="catlbl">${catName(cats, existing?.category || '') || 'Elegir categorías (máx. 3)'}</span>${icon('down')}</button>
     <div class="h3">Portada del programa</div>
-    <div class="scene-pick">${SCENES.map((u, i) => html`<button data-sc="${i + 1}" class="${!existing?.hasCover && scene === i + 1 ? 'on' : ''}" aria-label="Escena ${i + 1}"><img src="${u}" alt=""></button>`)}</div>
+    ${existing ? '' : html`<p class="muted tiny">Si no eliges nada, usa la portada de tu porche (después son independientes).</p>`}
+    <div class="scene-pick">${SCENES.map((u, i) => html`<button data-sc="${i + 1}" class="${existing && !existing.hasCover && scene === i + 1 ? 'on' : ''}" aria-label="Escena ${i + 1}"><img src="${u}" alt=""></button>`)}</div>
     <label class="btn sm ghost">${icon('camera')} Usar una foto mía<input type="file" accept="image/*" hidden data-ph></label>
     <button class="btn yellow big" data-a="save">${existing ? 'Guardar' : 'Crear programa'}</button>
     ${existing ? html`<button class="btn ghost red-t" data-a="del">${icon('trash')} Borrar programa (los episodios se quedan sueltos)</button>` : ''}`, {
@@ -91,14 +105,14 @@ export async function programSheet(existing = null) {
           return;
         }
         const sc = e.target.closest('[data-sc]');
-        if (sc) { scene = Number(sc.dataset.sc); photo = null; a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x === sc)); return; }
+        if (sc) { scene = Number(sc.dataset.sc); photo = null; touched = true; a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x === sc)); return; }
         if (e.target.closest('[data-a=del]')) {
           if (!confirm('¿Borrar este programa? Sus episodios seguirán publicados, pero sin programa.')) return;
           try { await api(`/api/programs/${existing.id}/delete`, { method: 'POST', body: {} }); mineCache = null; toast('Programa borrado'); a.close('deleted'); } catch (err) { toast(err.message, 'bad'); }
           return;
         }
         if (!e.target.closest('[data-a=save]')) return;
-        const body = { name: a.el.querySelector('[name=name]').value.trim(), description: a.el.querySelector('[name=desc]').value.trim(), categories: cat, scene, feedEmail: a.el.querySelector('[name=feedEmail]').value.trim() };
+        const body = { name: a.el.querySelector('[name=name]').value.trim(), description: a.el.querySelector('[name=desc]').value.trim(), categories: cat, ...(existing || touched ? { scene } : {}), feedEmail: a.el.querySelector('[name=feedEmail]').value.trim() };
         if (!body.name) return toast('Ponle nombre al programa', 'bad');
         try {
           const r = existing
@@ -117,7 +131,7 @@ export async function programSheet(existing = null) {
       a.el.querySelector('[data-ph]').onchange = async (e) => {
         const f = e.target.files[0];
         if (!f) return;
-        try { photo = await shrinkPhoto(f, 1080); a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); toast(`Foto lista (${Math.round(photo.size / 1024)} KB)`); } catch { toast('No se ha podido leer la foto', 'bad'); }
+        try { photo = await shrinkPhoto(f, 1080); touched = true; a.el.querySelectorAll('[data-sc]').forEach((x) => x.classList.remove('on')); toast(`Foto lista (${Math.round(photo.size / 1024)} KB)`); } catch { toast('No se ha podido leer la foto', 'bad'); }
       };
     },
   });
@@ -129,7 +143,6 @@ export async function programSheet(existing = null) {
 export function programPickerHtml(list, selected) {
   return html`<div class="prog-pick">
     ${list.map((p) => html`<button class="prog-opt ${p.id === selected ? 'on' : ''}" data-prog="${p.id}"><img src="${programCover(p)}" alt=""><span class="ellip">${p.name}</span></button>`)}
-    <button class="prog-opt ${!selected ? 'on' : ''}" data-prog=""><span class="none">—</span><span>Sin programa</span></button>
     <button class="prog-opt add" data-prog="__new"><span class="none">＋</span><span>Nuevo</span></button>
   </div>`;
 }
