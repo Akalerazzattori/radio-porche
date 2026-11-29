@@ -13,6 +13,7 @@ import { loadStandard } from '../audio/sounds.js';
 import { mountShareCard, stopShare } from '../screenshare.js';
 import { getPref, setPref } from '../inbox.js';
 import { myPrograms, ensureProgram, programSheet, programPickerHtml } from '../programs.js';
+import { planLabel, planForAir, runEditor, runSheet, runGo, paintRunStrip } from '../rundown.js';
 
 export async function render(view, [slug], ctx) {
   const params = new URLSearchParams(location.search);
@@ -288,6 +289,7 @@ function buildListener(view, porch, ctx) {
           <div class="ttl" data-el="title"></div>
         </div>
       </div>
+      <div class="run-strip" data-el="run" hidden></div>
       <div class="row between">
         <div class="row gap-s"><div class="avs" data-el="avs"></div><span class="small"><b class="yellow-t" data-el="n">0</b> escuchando</span></div>
         <div class="row gap-s">
@@ -386,6 +388,7 @@ function buildListener(view, porch, ctx) {
     if (!b) return;
     if (b.dataset.react) { live.send({ t: 'react', e: b.dataset.react }); return; }
     switch (b.dataset.act) {
+      case 'runlist': runSheet(''); break;
       case 'mic': micRequestSheet(); break;
       case 'cancelmic': live.cancelMic(); break;
       case 'leavemic': live.leaveMic(); break;
@@ -407,7 +410,21 @@ function buildListener(view, porch, ctx) {
     el.onclick = () => { live.audio?.play().catch(() => {}); el.remove(); };
   })];
   paint();
-  return () => { offs.forEach((f) => f()); offChat(); cancelAnimationFrame(meterRaf); };
+  // Quien tiene micro ve el reloj de emisión y el guion (los oyentes no)
+  const tick = () => {
+    const s = live.state, guest = live.role === 'guest' && s.live;
+    const chip = $el('livechip');
+    if (guest) {
+      const pausedMs = (s.pausedTotal || 0) + (s.paused && s.pausedAt ? Date.now() - s.pausedAt : 0);
+      let c = chip.querySelector('.air-clock');
+      if (!c) { c = document.createElement('span'); c.className = 'mono air-clock'; chip.appendChild(c); }
+      c.textContent = fmtTime(s.since ? Math.max(0, Date.now() - s.since - pausedMs) / 1000 : 0, true);
+    } else chip.querySelector('.air-clock')?.remove();
+    paintRunStrip($el('run'));
+  };
+  const tickIv = setInterval(tick, 1000);
+  tick();
+  return () => { clearInterval(tickIv); offs.forEach((f) => f()); offChat(); cancelAnimationFrame(meterRaf); };
 }
 
 // ============================================================ CAMERINO (estudio o mando a distancia)
@@ -447,6 +464,7 @@ function buildGreenRoom(view, porch, ctx) {
         <div class="h3">2 · ¿Qué programa emites?</div>
         <div data-el="progs"><p class="muted small">Cargando tus programas…</p></div>
         <input class="input" data-el="title" maxlength="${LIMITS.TITLE_MAX}" placeholder="Título de este episodio (p. ej. Marta y el bar)">
+        <button class="btn ghost cat-btn" data-act="plan"><span class="grow ellip" data-el="planlbl">Guion: sin preparar</span>${icon('down')}</button>
         <div class="h3">3 · ¿Cómo sales?</div>
         <div class="modes">${BROADCAST_MODES.map((m) => html`
           <label class="radio-opt"><input type="radio" name="mode" value="${m.id}" ${m.id === 'rec' ? 'checked' : ''}><div class="grow"><div class="t">${m.name}</div><div class="d">${m.hint}</div></div>${m.id === 'rec' ? html`<span class="rec-chip">REC</span>` : ''}</label>`)}</div>
@@ -476,8 +494,9 @@ function buildGreenRoom(view, porch, ctx) {
     if (!programs.length) programs = await ensureProgram();
     if (!programs.some((p) => p.id === programId)) programId = programs[0]?.id || '';
     mount($el('progs'), programPickerHtml(programs, programId));
-    hintTitle();
+    hintTitle(); planLbl();
   }
+  const planLbl = () => { $el('planlbl').textContent = planLabel(programId); };
   // Si dejas el título vacío, se usa el nombre del programa: se ve en el propio campo
   function hintTitle() { const pr = programs.find((x) => x.id === programId); $el('title').placeholder = pr ? `Título de este episodio (vacío = «${pr.name}»)` : 'Título de este episodio (p. ej. Marta y el bar)'; }
   paintProgs();
@@ -491,7 +510,7 @@ function buildGreenRoom(view, porch, ctx) {
     }
     programId = b.dataset.prog; localStorage.setItem('rp_lastprog', programId);
     $el('progs').querySelectorAll('[data-prog]').forEach((x) => x.classList.toggle('on', x === b));
-    hintTitle();
+    hintTitle(); planLbl();
   });
   let allItems = [];
   const offPv = onPreview(() => { document.querySelectorAll('[data-prev]').forEach((el) => mount(el, icon(el.dataset.prev === previewKey() ? 'pause' : 'play'))); });
@@ -558,7 +577,7 @@ function buildGreenRoom(view, porch, ctx) {
     const title = $el('title').value.trim();
     const jingle = allItems.some((x) => x.key === introKey) ? introKey : '';
     const prog = programs.find((p) => p.id === programId);
-    ctl.golive(view.querySelector('input[name=mode]:checked').value, title || prog?.name || '', jingle, programId);
+    ctl.golive(view.querySelector('input[name=mode]:checked').value, title || prog?.name || '', jingle, programId, planForAir(programId));
     beep(1200, 0.3);
     goLiveOverlay();
   }
@@ -568,6 +587,7 @@ function buildGreenRoom(view, porch, ctx) {
     if (g) { live.send({ t: 'grant', cid: g.dataset.grant }); return; }
     const b = e.target.closest('[data-act]');
     if (!b) return;
+    if (b.dataset.act === 'plan') { const pr = programs.find((x) => x.id === programId); await runEditor(programId, pr?.name || ''); planLbl(); return; }
     if (b.dataset.act === 'startmic') startMic();
     if (b.dataset.act === 'role') roleSheet();
     if (b.dataset.act === 'roleinfo') roleInfoSheet();
@@ -643,6 +663,7 @@ function buildBooth(view, porch, ctx) {
         <div class="onair-sign" data-el="sign"><span class="lamp"></span><span data-el="onair">En el aire</span></div>
         <div class="onair-meta"><span class="mono clock" data-el="clock">00:00:00</span><span class="rec-chip off" data-el="rec">REC</span></div>
       </div>
+      <div class="run-strip" data-el="run" hidden></div>
       <div data-el="role">${roleBadge()}</div>
       <div class="row between small" data-el="partrow"></div>
       <div class="pause-ban hidden" data-el="pauseban"><b>EN PAUSA</b><span>No se emite ni se graba: los oyentes oyen «volvemos enseguida». El reloj está parado.</span><button class="btn yellow" data-act="pause">Reanudar</button></div>
@@ -672,6 +693,7 @@ function buildBooth(view, porch, ctx) {
     // Tiempo en el aire: sin contar las pausas
     const pausedMs = (s.pausedTotal || 0) + (s.paused && s.pausedAt ? Date.now() - s.pausedAt : 0);
     $el('clock').textContent = fmtTime(s.since ? Math.max(0, Date.now() - s.since - pausedMs) / 1000 : 0, true);
+    paintRunStrip($el('run'));
     const pb = $el('pauseban');
     if (pb) pb.classList.toggle('hidden', !s.paused);
     const onair = $el('onair');
@@ -971,6 +993,8 @@ function buildBooth(view, porch, ctx) {
   view.addEventListener('click', async (e) => {
     const t = e.target;
     if (t.closest('[data-act=audioinfo]')) return audioInfoSheet();
+    if (t.closest('[data-act=runlist]')) return runSheet(live.programId || localStorage.getItem('rp_lastprog') || '');
+    if (t.closest('[data-act=runnext]')) { const r = live.run; if (r && live.role === 'host') { runGo(r.i + 1); haptic(15); } return; }
     let b;
     if ((b = t.closest('[data-tab]'))) return showTab(b.dataset.tab);
     if ((b = t.closest('[data-grant]'))) return live.send({ t: 'grant', cid: b.dataset.grant });

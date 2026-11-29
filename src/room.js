@@ -45,6 +45,15 @@ export class Room extends DurableObject {
     }
   }
 
+  /** Guion del programa: solo bloques (nombre y minutos). Las notas nunca salen del móvil del anfitrión. */
+  cleanRun(blocks) {
+    if (!Array.isArray(blocks)) return [];
+    return blocks.slice(0, 30).map((b) => ({ t: cleanText(String(b?.t || ''), 60), m: Math.max(0, Math.min(240, Math.round(Number(b?.m) || 0))) })).filter((b) => b.t);
+  }
+  /** Lo reciben quienes participan (anfitrión e invitados con micro), no los oyentes. */
+  sendRun(ws) { if (this.state.run) this.send(ws, { t: 'rundown', run: this.state.run, sv: Date.now() }); }
+  pushRun() { this.broadcast({ t: 'rundown', run: this.state.run || null, sv: Date.now() }, (x) => x.role !== 'listener'); }
+
   publicState() {
     const s = this.state;
     const h = this.host();
@@ -169,6 +178,7 @@ export class Room extends DurableObject {
       state: this.publicState(), chat: this.backlog.slice(-40), porch: auth.porch,
       inviteKey: a.isOwner ? this.state.inviteKey : undefined,
     });
+    if (a.role !== 'listener') this.sendRun(server);
     if (studioBusy) this.send(server, { t: 'studioBusy' });
     if (autoTake) await this.promote(server);
     if (a.role === 'guest') this.send(server, { t: 'granted', mode: a.mode, host: this.state.studio, rec: this.state.rec, restored: true });
@@ -374,8 +384,11 @@ export class Room extends DurableObject {
         this.state.live = true; this.state.mode = mode; this.state.rec = mode === 'rec';
         this.state.title = cleanText(msg.title || '', LIMITS.TITLE_MAX); this.state.since = Date.now(); this.state.part = 1; this.state.paused = false; this.state.pausedAt = 0; this.state.pausedTotal = 0;
         this.state.programId = typeof msg.programId === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(msg.programId) ? msg.programId : '';
+        const blocks = this.cleanRun(msg.run);
+        this.state.run = blocks.length ? { blocks, i: 0, t0: Date.now(), p0: 0 } : null;
         await this.save();
         this.broadcast({ t: 'state', state: this.publicState() });
+        this.pushRun();
         this.system('¡Estamos en el aire!');
         this.notifyHub(true);
         return;
@@ -394,6 +407,19 @@ export class Room extends DurableObject {
         if (typeof msg.title === 'string') this.state.title = cleanText(msg.title, LIMITS.TITLE_MAX);
         await this.save();
         this.broadcast({ t: 'state', state: this.publicState() });
+        return;
+      }
+      case 'rundown': {
+        if (!isHost || !this.state.run) return;
+        const r = this.state.run;
+        const i = Number.isInteger(msg.i) ? Math.max(0, Math.min(r.blocks.length - 1, msg.i)) : r.i;
+        if (i !== r.i) {
+          // el tiempo del bloque no cuenta las pausas: se guarda cuánto llevaba de pausa al empezarlo
+          const paused = (this.state.pausedTotal || 0) + (this.state.paused && this.state.pausedAt ? Date.now() - this.state.pausedAt : 0);
+          this.state.run = { ...r, i, t0: Date.now(), p0: paused };
+          await this.save();
+          this.pushRun();
+        }
         return;
       }
       case 'end': {
@@ -462,6 +488,7 @@ export class Room extends DurableObject {
     this.state.studio = a.cid; this.state.hostGoneAt = 0;
     await this.save();
     this.send(ws, { t: 'youAreStudio', state: this.publicState(), inviteKey: this.state.inviteKey, wasMic });
+    this.sendRun(ws);
     this.broadcast({ t: 'studio', cid: a.cid, state: this.publicState() }, (x) => x.cid !== a.cid);
     this.pushPeople();
   }
@@ -475,12 +502,13 @@ export class Room extends DurableObject {
     const gk = this.guestKey(t);
     if (gk) { this.state.guests[gk] = { mode: t.mode, hp: t.hp }; await this.save(); }
     this.send(ws, { t: 'granted', mode: t.mode, host: this.state.studio, rec: this.state.rec });
+    this.sendRun(ws);
     this.pushPeople();
   }
 
   async endLive(text) {
     this.state.live = false; this.state.mode = ''; this.state.rec = false; this.state.title = ''; this.state.pinned = null;
-    this.state.paused = false; this.state.pausedAt = 0; this.state.pausedTotal = 0; this.state.since = 0; this.state.hostGoneAt = 0; this.state.guests = {};
+    this.state.paused = false; this.state.pausedAt = 0; this.state.pausedTotal = 0; this.state.since = 0; this.state.hostGoneAt = 0; this.state.guests = {}; this.state.run = null;
     await this.save();
     this.backlog = []; // el chat no se guarda tras cerrar
     for (const w of this.sockets()) {
@@ -489,6 +517,7 @@ export class Room extends DurableObject {
       x.micReq = null; this.setAtt(w, x);
     }
     this.broadcast({ t: 'ended', msg: text, state: this.publicState() });
+    this.broadcast({ t: 'rundown', run: null, sv: Date.now() });
     this.pushPeople();
     this.notifyHub(true);
   }

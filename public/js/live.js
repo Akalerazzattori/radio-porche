@@ -117,7 +117,7 @@ export const live = {
     try { this.ws?.close(1000); } catch {}
     clearInterval(this.stateIv);
     this.remote = false; this.remoteState = null; this.remoteSounds = [];
-    this.ws = null; this.porch = null; this.role = null; this.state = { live: false }; this.people = []; this.chat = [];
+    this.ws = null; this.porch = null; this.role = null; this.state = { live: false }; this.people = []; this.chat = []; this.run = null;
     keepAwake(false);
     emit('update');
   },
@@ -140,6 +140,7 @@ export const live = {
       case 'info': toast(m.msg); break;
       case 'people': this.people = m.people; this.counts = { listeners: m.listeners, mics: m.mics }; for (const p of m.people) if (p.owner && p.cid !== this.cid) markUsed(p.kind); this.guardEcho(); emit('update'); break;
       case 'state': this.state = m.state; emit('update'); break;
+      case 'rundown': this.run = m.run ? { ...m.run, skew: (m.sv || Date.now()) - Date.now() } : null; emit('update'); break;
       case 'chat': this.chat.push(m.m); if (this.chat.length > 200) this.chat.shift(); emit('chat', m.m); break;
       case 'react': emit('react', m.e); break;
       case 'signal':
@@ -190,7 +191,7 @@ export const live = {
         this.closedByUser = true; this.teardownClient(); emit('update');
         break;
       case 'ended':
-        this.state = m.state;
+        this.state = m.state; this.run = null;
         if (this.role === 'guest') this.leaveMic(true);
         toast(m.msg);
         emit('update'); emit('ended');
@@ -433,7 +434,7 @@ export const live = {
       case 'golive':
         if (!this.state.live) {
           if (!this.voice) { try { await this.startVoice(localStorage.getItem('rp_hp') !== '0'); } catch {} }
-          this.goLive(['ensayo', 'directo', 'rec'].includes(a.mode) ? a.mode : 'directo', String(a.title || '').slice(0, 80), typeof a.programId === 'string' ? a.programId.slice(0, 40) : '');
+          this.goLive(['ensayo', 'directo', 'rec'].includes(a.mode) ? a.mode : 'directo', String(a.title || '').slice(0, 80), typeof a.programId === 'string' ? a.programId.slice(0, 40) : '', Array.isArray(a.run) ? a.run.slice(0, 30) : []);
           if (typeof a.intro === 'string' && a.intro) this.introJingle(a.intro);
         }
         break;
@@ -487,12 +488,12 @@ export const live = {
     return saving.catch(() => {}).finally(() => { studio?.closeAll(); mixer?.destroy(); voice?.stop(); });
   },
 
-  goLive(mode, title, programId = '') {
+  goLive(mode, title, programId = '', run = []) {
     this.programId = programId || '';
     this.series = uid();
     this.recParts = [];
     this.warned = {};
-    this.send({ t: 'golive', mode, title, programId: this.programId });
+    this.send({ t: 'golive', mode, title, programId: this.programId, run });
     this.mixer?.setOnAir(true);
     audioCtx();
     keepAwake(true);

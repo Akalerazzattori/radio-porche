@@ -112,9 +112,9 @@ export function makeCtl() {
     },
     pause(on) { R() ? live.ctl('pause', { on }) : live.pause(on); },
     nextPart() { R() ? live.ctl('nextpart') : live.continueNextPart(); },
-    golive(mode, title, intro = '', programId = '') {
-      if (R()) return live.ctl('golive', { mode, title, intro, programId });
-      live.goLive(mode, title, programId);
+    golive(mode, title, intro = '', programId = '', run = []) {
+      if (R()) return live.ctl('golive', { mode, title, intro, programId, run });
+      live.goLive(mode, title, programId, run);
       if (intro) live.introJingle(intro);
     },
     rec() {
