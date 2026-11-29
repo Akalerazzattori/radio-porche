@@ -1,5 +1,6 @@
 // Radio Porche · Worker principal
 // Sirve la web estática (con cabeceras de seguridad), la API (Hub) y los WebSockets (Room).
+import { turnServers } from './lib/turn.js';
 import { Hub } from './hub.js';
 import { Room } from './room.js';
 import { Locker } from './locker.js';
@@ -126,6 +127,13 @@ export default {
     // ---------- Versión desplegada (la app se recarga sola si cambia)
     if (path === '/api/version') {
       return withHeaders(new Response(JSON.stringify({ v: env.CF_VERSION_METADATA?.id || 'dev' }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }));
+    }
+
+    // ---------- Credenciales TURN (solo para quien ha entrado; vacío si el servidor TURN no está configurado)
+    if (path === '/api/turn' && req.method === 'GET') {
+      const dev = await whoami(env, req);
+      const iceServers = dev ? await turnServers(env) : [];
+      return withHeaders(new Response(JSON.stringify({ iceServers }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }));
     }
 
     // ---------- API

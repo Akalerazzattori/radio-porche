@@ -4,7 +4,7 @@ import { session } from './api.js';
 import { LIMITS } from './config.js';
 import { Voice, audioCtx } from './audio/voice.js';
 import { Mixer } from './audio/mixer.js';
-import { StudioPeers, ClientPeer } from './audio/rtc.js';
+import { StudioPeers, ClientPeer, loadIce } from './audio/rtc.js';
 import { recorderMime } from './audio/encode.js';
 import { loadAll, decode } from './audio/sounds.js';
 import { db, uid, getSetting } from './db.js';
@@ -71,6 +71,7 @@ export const live = {
   get speaking() { return this.role === 'host' || this.role === 'guest'; },
 
   connect(porch, opts = {}) {
+    loadIce(); // credenciales TURN (si hay) listas antes de la primera conexión de voz
     if (this.ws && this.porch?.id === porch.id) return;
     this.disconnect();
     this.porch = porch; this.opts = opts; this.closedByUser = false; this.chat = [];

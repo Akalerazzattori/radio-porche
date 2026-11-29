@@ -1,5 +1,18 @@
 // WebRTC en estrella con centro en el estudio. La señalización va por el WebSocket de la sala.
 import { ICE_SERVERS } from '../config.js';
+import { api } from '../api.js';
+
+// STUN siempre; TURN (si el servidor lo tiene configurado) se pide una vez por hora al entrar a una sala
+let turn = [], turnAt = 0;
+export async function loadIce() {
+  if (Date.now() - turnAt < 3600_000) return;
+  turnAt = Date.now();
+  try {
+    const r = await Promise.race([api('/api/turn'), new Promise((_, rej) => setTimeout(() => rej(new Error('lento')), 3000))]);
+    turn = Array.isArray(r?.iceServers) ? r.iceServers : [];
+  } catch { turnAt = 0; }
+}
+const iceList = () => [...ICE_SERVERS, ...turn];
 
 const HI = 64000, LO = 32000;
 
@@ -49,7 +62,7 @@ export class StudioPeers {
   /** role: listener | guest ; outStream: lo que le mandamos. */
   async connect(cid, role, outStream) {
     this.close(cid);
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, bundlePolicy: 'max-bundle' });
+    const pc = new RTCPeerConnection({ iceServers: iceList(), bundlePolicy: 'max-bundle' });
     const track = outStream.getAudioTracks()[0];
     const tr = pc.addTransceiver(track, { direction: role === 'guest' ? 'sendrecv' : 'sendonly', streams: [outStream] });
     const peer = { pc, role, tr, restarts: 0, sid: Math.random().toString(36).slice(2, 10) };
@@ -136,7 +149,7 @@ export class ClientPeer {
   reset(host) {
     this.close();
     this.host = host;
-    const pc = (this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS }));
+    const pc = (this.pc = new RTCPeerConnection({ iceServers: iceList() }));
     pc.onicecandidate = (e) => e.candidate && this.send(host, { type: 'ice', candidate: e.candidate });
     pc.ontrack = (e) => this.onStream?.(e.streams[0] || new MediaStream([e.track]));
     pc.onconnectionstatechange = () => this.onState?.(pc.connectionState);
