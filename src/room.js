@@ -73,7 +73,7 @@ export class Room extends DurableObject {
     for (const w of this.sockets()) {
       const a = this.att(w);
       if (!full && a.role === 'listener') continue;
-      out.push({ cid: a.cid, kind: a.kind || 'móvil', av: a.av || 0, owner: !!a.isOwner, name: a.name || 'Oyente', role: a.role, mode: a.mode || '', hp: !!a.hp, muted: !!a.muted, selfMuted: !!a.selfMuted, isMod: !!a.isMod, dev: a.dev || '', micReq: a.micReq || null });
+      out.push({ cid: a.cid, kind: a.kind || 'móvil', av: a.av || 0, owner: !!a.isOwner, name: a.name || 'Oyente', role: a.role, mode: a.mode || '', hp: !!a.hp, muted: !!a.muted, selfMuted: !!a.selfMuted, fx: a.fx || '', isMod: !!a.isMod, dev: a.dev || '', micReq: a.micReq || null });
     }
     return out;
   }
@@ -146,7 +146,8 @@ export class Room extends DurableObject {
     // La misma pestaña reconectando: cerrar su conexión vieja (evita fantasmas y avisos repetidos)
     const tab = typeof auth.tab === 'string' ? auth.tab.slice(0, 24) : '';
     let rejoin = false;
-    if (tab) for (const w of others) { const x = this.att(w); if (x.tab === tab) { rejoin = true; x.left = true; this.setAtt(w, x); try { w.close(4003, 'replaced'); } catch {} if (x.role === 'host') { this.state.studio = null; } } }
+    const sameDev = (x) => !auth.isOwner && !!auth.ident?.deviceId && x.dev === auth.ident.deviceId && !x.isOwner;
+    if (tab || auth.ident) for (const w of others) { const x = this.att(w); if ((tab && x.tab === tab) || sameDev(x)) { rejoin = true; x.left = true; this.setAtt(w, x); try { w.close(4003, 'replaced'); } catch {} if (x.role === 'host') { this.state.studio = null; } } }
     const devAlready = !!auth.ident && this.sockets().some((w) => w !== server && this.att(w).dev === auth.ident.deviceId);
     const cid = randomId(6);
     const a = {
@@ -284,6 +285,11 @@ export class Room extends DurableObject {
         await this.makeGuest(ws, a);
         return;
       }
+      case 'selfFx': { // voz que usa el invitado (efecto / natural): se ve en la mesa
+        if (a.role !== 'guest') return;
+        a.fx = /^[a-z]{1,12}$/.test(msg.fx || '') ? msg.fx : ''; this.setAtt(ws, a); this.pushPeople();
+        return;
+      }
       case 'selfMute': { // el invitado se corta el micro: que el presentador lo vea en la mesa
         if (a.role !== 'guest') return;
         a.selfMuted = !!msg.on; this.setAtt(ws, a); this.pushPeople();
@@ -291,7 +297,7 @@ export class Room extends DurableObject {
       }
       case 'leaveMic': {
         if (a.role !== 'guest') return;
-        a.role = 'listener'; a.mode = ''; a.selfMuted = false; a.muted = false; a.lastMic = 0; this.setAtt(ws, a); // puede volver a pedir micro cuando quiera
+        a.role = 'listener'; a.mode = ''; a.selfMuted = false; a.fx = ''; a.muted = false; a.lastMic = 0; this.setAtt(ws, a); // puede volver a pedir micro cuando quiera
         if (this.guestKey(a)) { delete this.state.guests[this.guestKey(a)]; await this.save(); }
         const h = this.host();
         if (h) this.send(h, { t: 'peerLeft', cid: a.cid });

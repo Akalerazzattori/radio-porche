@@ -1,3 +1,4 @@
+import { setMusicQuality } from './rtc.js';
 // Voz procesada en el propio móvil antes de enviarla.
 // Mejorada (por defecto): paso alto, de-esser suave, presencia, compresor.
 // Efectos de personaje (ver VOICE_FX en config.js). Todos salen al MISMO volumen:
@@ -60,11 +61,12 @@ export class Voice {
   async start({ headphones = true } = {}) {
     const c = this.ctx;
     this.headphones = headphones;
+    const nat = localStorage.getItem('rp_voicemode') === 'natural'; // modo música: el micro se abre sin procesar
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: !headphones,
-        noiseSuppression: true,
-        autoGainControl: !headphones,
+        echoCancellation: !headphones && !nat,
+        noiseSuppression: !nat,
+        autoGainControl: !headphones && !nat,
         channelCount: 1,
         sampleRate: 48000,
       },
@@ -79,6 +81,7 @@ export class Voice {
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -26; comp.knee.value = 8; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.18;
     const makeup = c.createGain(); makeup.gain.value = 1.6;
+    this.srcEntry = hp;
     this.src.connect(hp); hp.connect(mud); mud.connect(pres); pres.connect(deess); deess.connect(comp); comp.connect(makeup);
     this.fxIn = makeup;
     this.fxOut = c.createGain();
@@ -119,6 +122,7 @@ export class Voice {
     const rms = (an) => { an.getFloatTimeDomainData(this.agcBuf); let q = 0; for (let i = 0; i < this.agcBuf.length; i++) q += this.agcBuf[i] * this.agcBuf[i]; return Math.sqrt(q / this.agcBuf.length); };
     // Puerta con histéresis: abre rápido con tu voz, cierra si 300 ms solo llega sonido lejano
     const lvl = rms(this.preA);
+    if (this.natural) return; // música: nada de puerta ni igualador
     if (lvl > 0.04) { if (!this.gateOpen) { this.gateOpen = true; this.gate.gain.setTargetAtTime(1, this.ctx.currentTime, 0.008); } this.gateQuietSince = 0; }
     else if (this.gateOpen && lvl < 0.025) {
       if (!this.gateQuietSince) this.gateQuietSince = performance.now();
@@ -134,8 +138,39 @@ export class Voice {
     this.agc.gain.setTargetAtTime(this.agcGain, this.ctx.currentTime, 0.05);
   }
 
+  /** Modo natural (música, guitarra…): sin supresor de ruido, sin filtros, compresor ni puerta. Saca el micro tal cual. */
+  setNatural(on) {
+    const c = this.ctx;
+    this.natural = !!on;
+    try { this.src.disconnect(); } catch {}
+    if (on) {
+      this.src.connect(this.fxOut); this.src.connect(this.preA);
+      this.gate.gain.setTargetAtTime(1, c.currentTime, 0.01); this.gateOpen = true;
+    } else this.src.connect(this.srcEntry);
+    try { localStorage.setItem('rp_voicemode', on ? 'natural' : ''); } catch {}
+    const t = this.stream?.getAudioTracks()[0];
+    const want = { echoCancellation: on ? false : !this.headphones, noiseSuppression: !on, autoGainControl: on ? false : !this.headphones };
+    if (t) t.applyConstraints(want).then(() => { if (t.getSettings().noiseSuppression !== want.noiseSuppression) this.reopen(want); }).catch(() => this.reopen(want));
+    setMusicQuality(!!on);
+  }
+
+  /** Reabre el micro con otras restricciones (algunos móviles no dejan cambiarlas en caliente) y lo vuelve a conectar. */
+  async reopen(want) {
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { ...want, channelCount: 1, sampleRate: 48000 } });
+      this.stream?.getTracks().forEach((t) => t.stop());
+      this.stream = st;
+      try { this.src.disconnect(); } catch {}
+      this.src = this.ctx.createMediaStreamSource(st);
+      if (this.natural) { this.src.connect(this.fxOut); this.src.connect(this.preA); } else this.src.connect(this.srcEntry);
+    } catch {}
+  }
+
   setEffect(id) {
     const c = this.ctx;
+    if (id === 'natural') { this.setNatural(true); this.effect = null; this.mode = 'natural'; this.agc.gain.setValueAtTime(1, c.currentTime); this.agcGain = 1; return; }
+    if (this.natural) this.setNatural(false);
+    this.mode = id || '';
     try { this.fxIn.disconnect(); } catch {}
     for (const n of this.fxNodes) { try { n.disconnect(); } catch {} try { n.stop?.(); } catch {} }
     this.fxNodes = [];

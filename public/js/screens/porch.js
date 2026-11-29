@@ -207,39 +207,37 @@ function floatReaction(root, e) {
   setTimeout(() => el.remove(), 2100);
 }
 
-/** Desplegable de voz: Mejorada / Efectos ▾ */
+/** Selector de voz: una sola lista con Mejorada, Natural (música) y los efectos. */
+const VOICE_CHOICES = [
+  { id: 'mejorada', name: 'Mejorada', hint: 'voz limpia de estudio' },
+  { id: 'natural', name: 'Música / instrumentos', hint: 'voz e instrumento juntos, sin filtros' },
+  ...VOICE_FX,
+];
+const voiceName = (id) => (VOICE_CHOICES.find((f) => f.id === (id || 'mejorada')) || VOICE_CHOICES[0]).name;
 function voiceSelector(getVoice) {
   return {
     tpl: html`
-      <div class="seg dark" data-el="vsel">
-        <button data-v="" class="on">${icon('check')} Mejorada</button>
-        <button data-v="fx">Efectos ▾</button>
-      </div>
-      <div class="muted tiny" data-el="vdesc">Locución limpia de estudio, con presencia.</div>`,
+      <button class="btn ghost" data-el="vbtn" type="button"><span class="grow ellip left" data-el="vlbl">Voz: Mejorada</span>${icon('down')}</button>
+      <div class="muted tiny" data-el="vdesc"></div>`,
     async bind(root) {
-      const seg = root.querySelector('[data-el=vsel]');
+      const lbl = root.querySelector('[data-el=vlbl]');
       const desc = root.querySelector('[data-el=vdesc]');
-      const cur = await getSetting('voiceFx', null);
       const paint = (id) => {
-        const fx = VOICE_FX.find((f) => f.id === id);
-        seg.children[0].classList.toggle('on', !fx);
-        seg.children[1].classList.toggle('on', !!fx);
-        seg.children[0].innerHTML = (!fx ? '✓ ' : '') + 'Mejorada';
-        seg.children[1].textContent = fx ? `${fx.name} ▾` : 'Efectos ▾';
-        desc.textContent = fx ? `Efecto ${fx.name.toLowerCase()}: ${fx.hint}.` : 'Locución limpia de estudio, con presencia.';
+        const c = VOICE_CHOICES.find((f) => f.id === (id || 'mejorada')) || VOICE_CHOICES[0];
+        lbl.textContent = `Voz: ${c.name}`;
+        desc.textContent = c.id === 'natural' ? 'Para cantar o tocar cualquier instrumento: sin supresor de ruido, puerta ni compresor. Ve con cascos para que no haya eco.' : c.id === 'mejorada' ? 'Locución limpia de estudio, con presencia.' : `Efecto ${c.name.toLowerCase()}: ${c.hint}.`;
       };
-      paint(cur);
-      seg.addEventListener('click', async (e) => {
-        const b = e.target.closest('[data-v]');
-        if (!b) return;
-        if (b.dataset.v === '') { await setSetting('voiceFx', null); getVoice()?.setEffect(null); paint(null); return; }
-        const now = getVoice()?.effect || '';
-        const choice = await sheet(html`<h2 class="h2">Voz de personaje</h2><p class="muted small">Todas suenan al mismo volumen. Cambia cuando quieras, también en el aire.</p>
-          <div class="fx-grid">${VOICE_FX.map((f) => html`<button class="fx-opt ${now === f.id ? 'on' : ''}" data-close="${f.id}"><b>${f.name}</b><span>${f.hint}</span></button>`)}</div>`).done;
+      paint(await getSetting('voiceFx', null));
+      root.querySelector('[data-el=vbtn]').addEventListener('click', async () => {
+        const now = (await getSetting('voiceFx', null)) || 'mejorada';
+        const choice = await sheet(html`<h2 class="h2">Tu voz</h2><p class="muted small">Cambia cuando quieras, también en el aire. Los demás ven qué voz usas.</p>
+          <div class="fx-grid">${VOICE_CHOICES.map((f) => html`<button class="fx-opt ${now === f.id ? 'on' : ''}" data-close="${f.id}"><b>${f.name}</b><span>${f.hint}</span></button>`)}</div>`).done;
         if (!choice) return;
-        await setSetting('voiceFx', choice);
-        getVoice()?.setEffect(choice);
-        paint(choice);
+        const id = choice === 'mejorada' ? null : choice;
+        await setSetting('voiceFx', id);
+        getVoice()?.setEffect(id);
+        paint(id);
+        live.announceFx?.(id);
       });
     },
   };
@@ -730,7 +728,7 @@ function buildBooth(view, porch, ctx) {
       <div class="voice-row" data-cid="${g.cid}">
         ${avatar(g)}
         <div class="grow col gap-s">
-          <div class="name"><span class="ellip">${g.name}</span>${g.me ? '' : html`<span class="chip ${g.mode}">${g.mode === 'patio' ? 'A tu lado' : 'A distancia'}</span>`}${!g.me && !g.hp ? html`<span class="chip dark">sin cascos</span>` : ''}</div>
+          <div class="name"><span class="ellip">${g.name}</span>${g.me ? '' : html`<span class="chip ${g.mode}">${g.mode === 'patio' ? 'A tu lado' : 'A distancia'}</span>`}${!g.me && !g.hp ? html`<span class="chip dark">sin cascos</span>` : ''}${!g.me && g.fx ? html`<span class="chip dark">voz: ${voiceName(g.fx)}</span>` : ''}</div>
           ${raw(meterHtml())}
         </div>
         <button class="mic-btn" data-mute="${g.cid}" aria-label="Micro de ${g.name}">${icon('mic')}</button>

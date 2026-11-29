@@ -14,7 +14,10 @@ export async function loadIce() {
 }
 const iceList = () => [...ICE_SERVERS, ...turn];
 
-const HI = 64000, LO = 32000;
+let HI = 64000;
+const LO = 32000;
+/** Modo música: más bitrate en el audio que sale de este aparato. */
+export function setMusicQuality(on) { HI = on ? 128000 : 64000; }
 
 function tuneSender(sender, bitrate) {
   try {

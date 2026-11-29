@@ -262,6 +262,8 @@ export const live = {
   },
   requestMic(mode, hp) { this.guestHp = hp; this.send({ t: 'micReq', mode, hp }); },
   cancelMic() { this.send({ t: 'micCancel' }); },
+  /** Avisa a la sala de la voz que usas (efecto o natural), para que se vea en la mesa. */
+  announceFx(id) { if (this.role === 'guest') this.send({ t: 'selfFx', fx: id || '' }); },
   async onGranted(mode) {
     this.guestMode = mode;
     if (this.guestVoice && this.role === 'guest') { this.peer?.close(); this.peer?.setMic(this.guestVoice.track); this.want(); emit('update'); return; }
@@ -272,6 +274,7 @@ export const live = {
       if (fx) v.setEffect(fx);
       this.guestVoice = v;
       this.role = 'guest';
+      this.announceFx(fx);
       this.syncVoiceBackup();
       this.peer.close();
       this.peer.setMic(v.track);
