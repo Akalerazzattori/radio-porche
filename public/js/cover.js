@@ -39,9 +39,9 @@ export async function composeCover({ photo, scene = 1, title = '', date = Date.n
   } finally { if (photo) URL.revokeObjectURL(src); }
   // Diseño: foto limpia arriba, franja oscura abajo con «Programa · Ep. N» en etiqueta amarilla
   // y el título en dos líneas como mucho. La fecha, discreta arriba a la izquierda.
-  const g = x.createLinearGradient(0, S * 0.45, 0, S);
+  const g = x.createLinearGradient(0, S * 0.32, 0, S);
   g.addColorStop(0, 'rgba(18,13,12,0)');
-  g.addColorStop(0.55, 'rgba(18,13,12,0.78)');
+  g.addColorStop(0.5, 'rgba(18,13,12,0.78)');
   g.addColorStop(1, 'rgba(18,13,12,0.95)');
   x.fillStyle = g; x.fillRect(0, 0, S, S);
   const M = 64; // margen
@@ -53,10 +53,10 @@ export async function composeCover({ photo, scene = 1, title = '', date = Date.n
   x.fillStyle = '#fbeee0'; x.textBaseline = 'middle'; x.fillText(chip, M + 18, M + 27);
   // título: hasta 2 líneas, tamaño que quepa
   const t = (title || 'Radio Porche').toUpperCase();
-  let size = 112, lines;
-  do { x.font = `${size}px Anton, Impact, sans-serif`; lines = wrap(x, t, S - M * 2); size -= 4; } while ((lines.length > 2 || lines.some((l) => x.measureText(l).width > S - M * 2)) && size > 52);
+  let size = 132, lines;
+  do { x.font = `${size}px Anton, Impact, sans-serif`; lines = wrap(x, t, S - M * 2); size -= 4; } while ((lines.length > 3 || lines.some((l) => x.measureText(l).width > S - M * 2)) && size > 72);
   size += 4;
-  if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/\s*\S*$/, '') + '…'; }
+  if (lines.length > 3) { lines = lines.slice(0, 3); lines[2] = lines[2].replace(/\s*\S*$/, '') + '…'; }
   const lh = size * 1.02;
   x.textBaseline = 'alphabetic';
   let y = S - M - (lines.length - 1) * lh;

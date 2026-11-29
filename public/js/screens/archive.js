@@ -3,7 +3,7 @@
 // Las categorías favoritas se piden solo cuando ya hay variedad.
 import { api } from '../api.js';
 import { html, mount, icon, fmtDur, fmtDate, debounce, setPct, toast } from '../util.js';
-import { podcastCover, podcastPhoto, brandHead } from '../common.js';
+import { podcastCover, podcastPhoto, epArt, brandHead } from '../common.js';
 import { player, getProgress } from './player.js';
 import { programCover, getCategories, catName } from '../programs.js';
 
@@ -13,7 +13,7 @@ export function recentList() { try { return JSON.parse(localStorage.getItem('rp_
 function card(p, cls = '') {
   const prog = Math.min(100, (getProgress(p.id) / p.duration) * 100);
   return html`<a class="pcard ${cls}" href="/p/${p.id}">
-    <span class="pcard-img"><img src="${podcastPhoto(p)}" alt="" loading="lazy"><button class="pcard-play" data-play="${p.id}" aria-label="Escuchar ${p.title}">${icon('play')}</button></span>
+    <span class="pcard-img">${p.hasPhoto ? epArt(p) : html`<img src="${podcastCover(p)}" alt="" loading="lazy">`}<button class="pcard-play" data-play="${p.id}" aria-label="Escuchar ${p.title}">${icon('play')}</button></span>
     <span class="pcard-t ellip2">${p.title}</span>
     <span class="pcard-m ellip">${p.programName ? `${p.programName}${p.episode ? ` · Ep. ${p.episode}` : ''}` : p.porchName}</span>
     <span class="pcard-m">${fmtDate(p.created)} · ${fmtDur(p.duration)}</span>

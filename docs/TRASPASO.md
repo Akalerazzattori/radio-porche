@@ -70,3 +70,7 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 
 ## Ventanas emergentes (29-nov)
 - Todas las ventanitas usan `sheet()` (util.js) y se cierran **arrastrando hacia abajo**: desde el asa (zona ampliada) siempre, y desde el contenido solo si está arriba del todo y el dedo baja (no pelea con el scroll; no arrastra desde deslizadores, textos ni tiras horizontales). Las `dismissable:false` (condiciones, publicando…) no se arrastran. Probado con gestos táctiles simulados. SW rp-v51.
+
+## Portadas legibles y tiras (29-nov, 2)
+- `epArt(p)` (common.js): portada HTML (foto limpia + fecha + «Programa · Ep. N» + título con tamaño según longitud, hasta 3 líneas). Se usa en la pantalla grande y en las tarjetas de las tiras horizontales (en las estrechas solo título). La portada con texto del servidor (RSS) ahora admite 3 líneas y letra más grande.
+- `.hrow` tenía `scroll-snap` sin `scroll-padding`: en iPhone la primera tarjeta quedaba pegada al borde y se cortaba 16 px. Arreglado con `scroll-padding: 0 16px`. SW rp-v52.

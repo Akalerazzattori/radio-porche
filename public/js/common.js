@@ -2,7 +2,7 @@
 import { api, session, getConfig, turnstileWidget } from './api.js';
 import { renderGoogleButton } from './google.js';
 import { LEGAL, LIMITS, NAME_PATTERN, REPORT_REASONS, VECINO_COUNT } from './config.js';
-import { html, sheet, toast, icon, esc } from './util.js';
+import { html, sheet, toast, icon, esc, fmtDate } from './util.js';
 
 /** Avatar: su foto si la tiene, si no la inicial en un círculo de color. */
 /** Vecino ilustrado de una persona: el que eligió, o uno fijo según su identidad. */
@@ -27,6 +27,13 @@ export function porchCover(p) {
 /** Foto limpia del episodio (sin texto): para miniaturas, donde el título va al lado en letra legible. */
 export function podcastPhoto(p) {
   return p.hasPhoto ? `/api/podcasts/${p.id}/photo${p.coverV ? `?v=${p.coverV}` : ''}` : podcastCover(p);
+}
+/** Portada con el título integrado, dibujada en HTML (foto limpia + texto): se ve legible a cualquier tamaño y siempre al día. */
+export function epArt(p) {
+  const n = (p.title || '').length;
+  const sz = n <= 12 ? 'xl' : n <= 28 ? 'l' : 'm';
+  const k = epKicker(p);
+  return html`<div class="epart"><img src="${podcastPhoto(p)}" alt="Portada de ${p.title}" loading="lazy"><div class="epart-date">${fmtDate(p.created)}</div><div class="epart-txt">${k ? html`<span class="epart-k">${k}</span>` : ''}<div class="epart-t ${sz}">${p.title}</div></div></div>`;
 }
 /** «Programa · Ep. N» (o el porche si no tiene programa). */
 export function epKicker(p) {
