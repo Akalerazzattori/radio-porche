@@ -304,7 +304,7 @@ export class Hub extends DurableObject {
     const porch = this.one('SELECT name, slug FROM porches WHERE id=?', r.porch_id) || {};
     const owner = this.one('SELECT name FROM identities WHERE device_id=?', r.owner)?.name || porch.name || 'Radio Porche';
     const eps = this.all("SELECT * FROM podcasts WHERE program_id=? AND hidden=0 AND mime IN ('audio/mpeg','audio/mp4') ORDER BY created DESC LIMIT 300", r.id);
-    const B = PUBLIC_ORIGIN;
+    const B = (this.env.PUBLIC_ORIGIN || PUBLIC_ORIGIN).replace(/\/$/, ''); // dirección de los feeds RSS (variable PUBLIC_ORIGIN del Worker)
     const x = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
     const ITUNES = { humor: 'Comedy', charla: 'Society &amp; Culture', musica: 'Music', deportes: 'Sports', actualidad: 'News', cultura: 'Arts', historias: 'Society &amp; Culture', barrio: 'Society &amp; Culture', cine: 'TV &amp; Film', tecnologia: 'Technology', gastronomia: 'Arts', otros: 'Society &amp; Culture' };
     const cat = ITUNES[(r.category || 'otros').split(',')[0]] || 'Society &amp; Culture';
