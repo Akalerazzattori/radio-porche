@@ -50,11 +50,28 @@ function withHeaders(res, extra = {}) {
   if (res.status === 101) return res;
   const r = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
+  if (NOINDEX) r.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
   for (const [k, v] of Object.entries(extra)) r.headers.set(k, v);
   return r;
 }
 
 const hub = (env) => env.HUB.get(env.HUB.idFromName('main'));
+
+/** IP real del visitante. Detrás de la puerta de Render, todos llegan con la IP de Render: ahí la puerta nos manda
+ *  la IP real junto con una clave compartida (PROXY_KEY). Sin esa clave válida, nunca nos fiamos de esa cabecera. */
+function clientIp(req, env) {
+  const key = env.PROXY_KEY;
+  const given = req.headers.get('x-rp-proxy-key') || '';
+  if (key && given && given.length === key.length) {
+    let d = 0; for (let i = 0; i < key.length; i++) d |= key.charCodeAt(i) ^ given.charCodeAt(i);
+    const fwd = (req.headers.get('x-rp-client-ip') || '').trim();
+    if (d === 0 && /^[0-9a-fA-F:.]{3,45}$/.test(fwd)) return fwd;
+  }
+  return req.headers.get('CF-Connecting-IP') || '0.0.0.0';
+}
+
+/** Mientras la app no se abra al público, ningún buscador la indexa. Para abrirla: variable NOINDEX = "0". */
+let NOINDEX = true;
 
 function escAttr(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -81,7 +98,7 @@ async function seoPage(req, env, url, meta) {
     .on('meta[name="twitter:description"]', set(desc))
     .on('meta[name="twitter:image"]', set(image))
     .on('link[rel="canonical"]', { element(el) { el.setAttribute('href', canonical); } })
-    .on('meta[name="robots"]', { element(el) { if (meta.noindex) el.setAttribute('content', 'noindex, nofollow'); } })
+    .on('meta[name="robots"]', { element(el) { if (meta.noindex || NOINDEX) el.setAttribute('content', 'noindex, nofollow'); } })
     .on('script#ld', {
       element(el) {
         if (meta.ld) el.setInnerContent(JSON.stringify(meta.ld).replace(/</g, '\\u003c'), { html: false });
@@ -98,7 +115,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const path = url.pathname;
-    const ip = req.headers.get('CF-Connecting-IP') || '0.0.0.0';
+    NOINDEX = env.NOINDEX !== '0';
+    const ip = clientIp(req, env);
 
     // ---------- Feed RSS de un programa (dirección corta para Spotify, Apple Podcasts, iVoox…)
     const rss = /^\/rss\/([A-Za-z0-9_-]{4,40})(?:\.xml)?$/.exec(path);
@@ -146,6 +164,7 @@ export default {
       const headers = new Headers(req.headers);
       headers.set('x-rp-ip', ip);
       headers.delete('cookie');
+      headers.delete('x-rp-proxy-key'); headers.delete('x-rp-client-ip');
 
       // Grabación compartida en privado: la escucha quien tenga el enlace (sin entrar)
       const sh = /^\/api\/share\/([A-Za-z0-9_-]{8,40})\/([A-Za-z0-9_-]{8,40})(\/audio|\/cover)?$/.exec(path);
@@ -178,6 +197,7 @@ export default {
 
     // ---------- SEO: sitemap
     if (path === '/sitemap.xml') {
+      if (NOINDEX) return withHeaders(new Response('Sin indexar por ahora', { status: 404 }));
       const d = await (await hub(env).fetch('https://hub/internal/sitemap')).json();
       const o = url.origin;
       const urls = [
@@ -193,6 +213,7 @@ export default {
       }));
     }
     if (path === '/robots.txt') {
+      if (NOINDEX) return withHeaders(new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } }));
       return withHeaders(new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\n\nSitemap: ${url.origin}/sitemap.xml\n`, {
         headers: { 'content-type': 'text/plain; charset=utf-8' },
       }));

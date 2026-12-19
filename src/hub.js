@@ -214,7 +214,7 @@ export class Hub extends DurableObject {
   }
 
   async isAdmin(req, url) {
-    const key = req.headers.get('x-admin-key') || url.searchParams.get('k') || '';
+    const key = req.headers.get('x-admin-key') || ''; // nunca en la dirección (queda en registros e historial)
     if (!key || key.length > 200) return false;
     if (this.env.ADMIN_KEY && safeEqual(key, this.env.ADMIN_KEY)) return true;
     const h = this.kvGet('adminHash');
@@ -1265,8 +1265,9 @@ export class Hub extends DurableObject {
       return json({ key });
     }
     if (!this.limit(`adm:${ip}`, 60, 400)) return err(429, 'Más despacio');
+    if (!this.limit(`admfail:${ip}`, HOUR, 20, false) || !this.limit('admfail:global', HOUR, 200, false)) return err(429, 'Demasiados intentos fallidos. Espera un rato.');
     if (!(await this.isAdmin(req, url))) {
-      this.limit(`admfail:${ip}`, HOUR, 1000);
+      this.limit(`admfail:${ip}`, HOUR, 20); this.limit('admfail:global', HOUR, 200);
       return err(403, 'Clave de administración no válida');
     }
 

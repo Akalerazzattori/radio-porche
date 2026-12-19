@@ -2,7 +2,7 @@
 // Sigue escuchando · Populares · Programas · Nuevos · filas por categoría (solo las que tienen contenido).
 // Las categorías favoritas se piden solo cuando ya hay variedad.
 import { api } from '../api.js';
-import { html, mount, icon, fmtDur, fmtDate, debounce, setPct, toast } from '../util.js';
+import { html, mount, icon, fmtDur, fmtDate, debounce, setPct, toast, esc } from '../util.js';
 import { podcastCover, podcastPhoto, epArt, brandHead } from '../common.js';
 import { player, getProgress } from './player.js';
 import { programCover, getCategories, catName } from '../programs.js';
@@ -50,7 +50,7 @@ export async function render(view, _p, { go }) {
   const paintBars = () => body.querySelectorAll('[data-p]').forEach((el) => setPct(el, '--p', Number(el.dataset.p)));
 
   async function showHome() {
-    try { home = home && home.total !== undefined ? home : await api('/api/home'); } catch (e) { body.innerHTML = `<p class="muted center">${e.message}</p>`; return; }
+    try { home = home && home.total !== undefined ? home : await api('/api/home'); } catch (e) { body.innerHTML = `<p class="muted center">${esc(e.message)}</p>`; return; }
     if (!home.total) {
       mount(body, html`<div class="empty"><img src="/img/scenes/escena-4.webp" alt=""><p class="b">Aún no hay podcasts publicados.</p><p class="muted small">Sal al aire en modo <b>Directo + grabación</b> desde el Estudio y publica el primero.</p><a class="btn red" href="/estudio">Ir al estudio</a></div>`);
       return;
@@ -97,7 +97,7 @@ export async function render(view, _p, { go }) {
             <button class="play-dot" data-play="${p.id}" aria-label="Escuchar">${icon('play')}</button>
           </a>`) : html`<div class="empty"><p>No hay nada con esa búsqueda.</p></div>`}</div>`);
       body.querySelectorAll('.prog').forEach((el) => setPct(el, '--p', Number(el.dataset.p)));
-    } catch (e) { body.innerHTML = `<p class="muted center">${e.message}</p>`; }
+    } catch (e) { body.innerHTML = `<p class="muted center">${esc(e.message)}</p>`; }
   }
   const refresh = () => (q || cat ? showList() : showHome());
 

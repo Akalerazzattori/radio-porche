@@ -79,7 +79,7 @@ export async function render(view, _p, { go }) {
           <div class="small">Motivos: ${String(r.reasons || '').split(',').map(reasonName).join(', ')}</div>
           ${r.hidden ? html`<div class="red-t small b">Oculto</div>` : ''}
           <div class="row gap wrap">
-            ${r.kind === 'podcast' ? html`<a class="btn sm ghost" href="/api/podcasts/${r.obj}/audio?k=${encodeURIComponent(key)}" target="_blank" rel="noopener">Escuchar</a>` : ''}
+            ${r.kind === 'podcast' ? html`<button class="btn sm ghost" data-listen="${r.obj}">Escuchar</button>` : ''}
             ${r.kind !== 'chat' ? (r.hidden ? html`<button class="btn sm teal" data-a="restore" data-k="${r.kind}" data-o="${r.obj}">Restaurar</button>` : html`<button class="btn sm yellow" data-a="hide" data-k="${r.kind}" data-o="${r.obj}">Ocultar</button>`) : ''}
             ${r.kind === 'podcast' || r.kind === 'comment' ? html`<button class="btn sm red" data-a="delete" data-k="${r.kind}" data-o="${r.obj}">Borrar</button>` : ''}
             ${r.target ? html`<button class="btn sm ghost" data-a="block" data-o="${r.target}">Bloquear autor</button>` : ''}
@@ -272,6 +272,15 @@ export async function render(view, _p, { go }) {
   });
 
   panel.addEventListener('click', async (e) => {
+    const ls = e.target.closest('[data-listen]');
+    if (ls) { // la clave va en una cabecera, nunca en la dirección
+      try {
+        const r = await fetch(`/api/podcasts/${encodeURIComponent(ls.dataset.listen)}/audio`, { headers: { 'x-admin-key': key } });
+        if (!r.ok) throw new Error('No se puede escuchar');
+        window.open(URL.createObjectURL(await r.blob()), '_blank', 'noopener');
+      } catch (err) { toast(err.message, 'bad'); }
+      return;
+    }
     const b = e.target.closest('[data-a]');
     if (b) {
       if ((b.dataset.a === 'delete' || b.dataset.a === 'library-delete') && !(await confirmSheet('¿Seguro?', 'Esta acción no se puede deshacer.', { ok: 'Borrar', danger: true }))) return;
