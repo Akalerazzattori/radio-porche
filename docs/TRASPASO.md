@@ -102,3 +102,8 @@ Red de radios de barrio: cada persona tiene su «porche», emite en directo desd
 - Pendiente de Marc, en este orden: (1) secrets `ADMIN_KEY` y `PROXY_KEY` en el Worker y `PROXY_KEY` en Render; (2) dominio personalizado `radioporche.mia-lab.app` en Render + CNAME en la cuenta de proyectos (DNS only, gris); (3) Google Cloud: añadir `https://radioporche.mia-lab.app` a los orígenes autorizados (y Turnstile si se usa); (4) comprobar `/api/admin/status` → claimed true y entrar con Google allí; (5) poner `PUBLIC_ORIGIN` = `https://radioporche.mia-lab.app` ANTES de enviar ningún feed a Spotify/Apple; (6) al abrir al público: `NOINDEX` = "0".
 - Cookies de Mía: que sean de host (`__Host-`), por si algún subdominio las recibe. `/reparar` nunca debe incluir "cookies" en Clear-Site-Data (borraría las de todo mia-lab.app).
 - Cuenta única con Mía (sin montar): Mía emite un token firmado (JWT) con id estable; cada app lo verifica con la clave pública de Mía y comprueba `aud`; tokens cortos; clave rotable.
+
+## Cambio de dirección (25-dic)
+- `radioporche.mia-lab.app` va **directo al Worker** (dominio personalizado del Worker, proxied). El CNAME a Render se borró.
+- Render (`radio-porche.onrender.com`) queda solo de **respaldo** (LaLiga/bloqueos). Se quitó el cron que lo despertaba cada 10 min: eso agotó las horas gratis (suspendido hasta el próximo ciclo de facturación). En el respaldo `PROXY_KEY` sigue sirviendo para la IP real.
+- `*.workers.dev` redirige a `radioporche.mia-lab.app`.

@@ -14,7 +14,7 @@ const HOUR = 3600, DAY = 86400;
 const REASON_IDS = new Set(REPORT_REASONS.map((r) => r.id));
 const KINDS = new Set(['podcast', 'comment', 'chat', 'porch', 'identity']);
 
-const PUBLIC_ORIGIN = 'https://radio-porche.onrender.com'; // dirección oficial (funciona también con el bloqueo de LaLiga)
+const PUBLIC_ORIGIN = 'https://radioporche.mia-lab.app'; // dirección principal (Worker directo); Render solo de respaldo
 const cleanEmail = (v) => { const e = String(v || '').trim().slice(0, 120); return /^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(e) ? e : ''; };
 
 export class Hub extends DurableObject {
